@@ -1084,6 +1084,15 @@ export function inboxNodeDetail(
       output: ran || outcome?.current === 2
         ? [
             { label: 'PO number', value: order?.poNumber || 'Not found' },
+            ...(order?.original
+              ? [
+                  {
+                    label: 'Same PO on Monday',
+                    value: `Already on the board as <a href="https://helmsmanimports.monday.com/boards/${escapeHtml(boardId)}/pulses/${escapeHtml(order.original.id)}" target="_blank" rel="noreferrer" class="font-medium text-helm-600 underline">${escapeHtml(order.original.name)}</a>. Nothing was changed, to avoid a duplicate order.`,
+                    html: true,
+                  },
+                ]
+              : []),
             ...orderDetailFields(order),
             ...(order?.readNote ? [{ label: 'Note', value: friendlyText(order.readNote) }] : []),
           ]
