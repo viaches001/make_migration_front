@@ -1100,7 +1100,7 @@ export function inboxNodeDetail(
         value:
           'That same row: PO File, the name the team uses, Status Working on it, Client, Brand, State, Distributor Partner, Order Date, order type and PO number, one subitem per order line linked to the Items board in cases, and a note',
       },
-      { label: 'Revised PO', value: 'When its PO number is already on the board, that order gets the new PO file and subitems instead, and this row is left with a note' },
+      { label: 'PO already on the board', value: 'Skipped: neither that row nor this one is changed' },
       { label: 'Also', value: 'Ticks PO detected, and links the Carrier when the PO names one' },
       { label: 'Leaves', value: 'Rows the team already filled in, and anything that is not a purchase order' },
     ],

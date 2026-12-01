@@ -22,12 +22,20 @@ const statusStyles: Record<string, string> = {
   pending: 'bg-sky-50 text-sky-700',
   listening: 'bg-sky-50 text-sky-700',
   incomplete: 'bg-orange-50 text-orange-700',
+  skipped: 'bg-slate-100 text-slate-600',
+}
+
+/** A finished run that stopped on purpose and changed nothing ("Stopped. …") was skipped. */
+function shownStatus(row: Pick<Execution, 'status' | 'summary'>) {
+  if (row.status === 'success' && (row.summary ?? '').startsWith('Stopped.')) return 'skipped'
+  return row.status
 }
 
 function statusLabel(status: string) {
   if (status === 'listening') return 'Listening'
   if (status === 'running' || status === 'pending') return 'Working'
   if (status === 'success') return 'Done'
+  if (status === 'skipped') return 'Skipped'
   if (status === 'error') return 'Problem'
   if (status === 'incomplete') return 'Stopped'
   if (status === 'warning') return 'Check'
@@ -88,11 +96,11 @@ export function HistoryTable({ scenarioId, rows, onAnalyze, hasMore = false, loa
                 <span
                   className={cn(
                     'inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize',
-                    statusStyles[row.status],
+                    statusStyles[shownStatus(row)],
                     isPending(row.status) && 'animate-pulse',
                   )}
                 >
-                  {statusLabel(row.status)}
+                  {statusLabel(shownStatus(row))}
                 </span>
                 </span>
               </td>
