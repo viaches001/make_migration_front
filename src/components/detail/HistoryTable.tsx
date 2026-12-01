@@ -28,9 +28,10 @@ const statusStyles: Record<string, string> = {
   skipped: 'bg-slate-100 text-slate-600',
 }
 
-/** A finished run that stopped on purpose and changed nothing ("Stopped. …") was skipped. */
+/** A finished run that stopped on purpose and changed nothing ("Skipped. …", before "Stopped. …"). */
 function shownStatus(row: Pick<Execution, 'status' | 'summary'>) {
-  if (row.status === 'success' && (row.summary ?? '').startsWith('Stopped.')) return 'skipped'
+  const summary = row.summary ?? ''
+  if (row.status === 'success' && (summary.startsWith('Stopped.') || summary.startsWith('Skipped.'))) return 'skipped'
   return row.status
 }
 

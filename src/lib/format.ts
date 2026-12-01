@@ -21,6 +21,7 @@ export function formatDuration(ms: number | null): string {
 
 export function friendlyText(value: string): string {
   return value
+    .replace(/^Stopped\. /, 'Skipped. ')
     .replace(/google-drive-account@\S+/gi, 'the inventory reader')
     .replace(/The .+ is not shared with the inventory reader\.?/gi, "We can't open that file.")
     .replace(/not shared with .+/gi, "We can't open that file.")
