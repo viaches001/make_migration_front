@@ -367,6 +367,28 @@ export function ScenarioDetailPage() {
     }
   }
 
+  // New order from email: a Rerun takes the run's Submitted Queue row again; the steps go on
+  // on the server, so the page just follows the run until it finishes.
+  const [rerunningId, setRerunningId] = useState<string | null>(null)
+  async function handleRerun(execution: Execution) {
+    setRerunningId(execution.id)
+    setError(null)
+    try {
+      let current = (await retryExecution(id, execution.id, mode)).execution
+      for (let guard = 0; current.status === 'running' && guard < 60; guard += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 3000))
+        current = (await fetchExecution(id, execution.id)).execution
+      }
+      await load()
+      showToast(friendlyText(current.summary ?? 'Finished'))
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Rerun failed')
+      await load().catch(() => undefined)
+    } finally {
+      setRerunningId(null)
+    }
+  }
+
   async function handleIgnore(execId: string) {
     await ignoreExecution(id, execId)
     await load()
@@ -508,6 +530,8 @@ export function ScenarioDetailPage() {
             hasMore={hasMoreHistory && !pendingRun}
             loadingMore={loadingMore}
             onLoadMore={() => void loadOlder()}
+            onRerun={inboxScenario ? (row) => void handleRerun(row) : undefined}
+            rerunningId={rerunningId}
           />
         )}
 

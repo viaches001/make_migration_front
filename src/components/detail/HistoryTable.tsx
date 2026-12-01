@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { ChevronDown, ChevronRight, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronRight, RotateCcw, Sparkles } from 'lucide-react'
 import { RunEmails } from '@/components/detail/RunEmails'
 import { runModeOf } from '@/lib/runMode'
 import type { Execution } from '@/types/automation'
@@ -12,6 +12,9 @@ interface Props {
   hasMore?: boolean
   loadingMore?: boolean
   onLoadMore?: () => void
+  /** New order from email: runs a skipped or failed run's row again. */
+  onRerun?: (execution: Execution) => void
+  rerunningId?: string | null
 }
 
 const statusStyles: Record<string, string> = {
@@ -47,7 +50,16 @@ function isPending(status: string) {
 }
 
 
-export function HistoryTable({ scenarioId, rows, onAnalyze, hasMore = false, loadingMore = false, onLoadMore }: Props) {
+export function HistoryTable({
+  scenarioId,
+  rows,
+  onAnalyze,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+  onRerun,
+  rerunningId = null,
+}: Props) {
   const [openId, setOpenId] = useState<string | null>(null)
   if (rows.length === 0) {
     return (
@@ -129,6 +141,21 @@ export function HistoryTable({ scenarioId, rows, onAnalyze, hasMore = false, loa
               </td>
               <td className="px-4 py-3 text-right">
                 <div className="flex justify-end gap-2">
+                  {onRerun && (shownStatus(row) === 'skipped' || row.status === 'error') && !row.id.startsWith('pending-') && (
+                    <button
+                      type="button"
+                      disabled={Boolean(rerunningId)}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        onRerun(row)
+                      }}
+                      title="Run this row again with the current rules"
+                      className="inline-flex items-center gap-1 rounded-lg bg-helm-50 px-2.5 py-1.5 text-xs font-semibold text-helm-600 hover:bg-helm-100 disabled:opacity-50"
+                    >
+                      <RotateCcw className={cn('h-3.5 w-3.5', rerunningId === row.id && 'animate-spin')} />
+                      {rerunningId === row.id ? 'Running…' : 'Rerun'}
+                    </button>
+                  )}
                   {(row.status === 'error' || row.status === 'warning') && (
                     <button
                       type="button"
