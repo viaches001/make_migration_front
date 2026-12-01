@@ -201,6 +201,9 @@ function mondayMatchFields(order?: OrderSnapshot): FlowField[] {
       : { label: 'Brand', value: match.brand || 'Not found' },
     { label: 'Distributor Partner', value: match.distributor || 'Not found' },
     { label: 'Carrier', value: match.carrier || (order?.carrier ? `${order.carrier} (not on the Carriers board)` : 'Not on the PO') },
+    ...(match.needsReview
+      ? [{ label: 'SKU Match', value: `${match.needsReview} line${match.needsReview === 1 ? '' : 's'} set to Needs Review; the client's AM was notified` }]
+      : []),
     { label: 'State', value: match.state || 'Not found' },
     { label: 'Order Date', value: prettyDate(match.orderDate) || '—' },
     { label: 'Order', value: match.orderType || '—' },
@@ -212,7 +215,7 @@ function mondayMatchFields(order?: OrderSnapshot): FlowField[] {
         widths: ['32%', '40%', '12%', '16%'],
         rows: lines.map((line) => [
           line.product || '—',
-          line.item ? `${line.item}${line.code ? ` (${line.code})` : ''}` : 'No match',
+          line.item ? `${line.item}${line.code ? ` (${line.code})` : ''}` : 'Needs review: Items left blank for the AM',
           line.cases ? `${line.cases}${line.readAs === 'bottles' ? ' (from bottles)' : ''}` : '—',
           line.casePrice || '—',
         ]),

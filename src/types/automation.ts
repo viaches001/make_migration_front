@@ -60,6 +60,7 @@ export interface MondayMatch {
   brand?: string
   distributor?: string
   carrier?: string
+  needsReview?: number
   state?: string
   orderDate?: string
   orderType?: string
