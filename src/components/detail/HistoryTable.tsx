@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { ChevronDown, ChevronRight, RotateCcw, Sparkles } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, RotateCcw, Sparkles } from 'lucide-react'
 import { RunEmails } from '@/components/detail/RunEmails'
 import { runModeOf } from '@/lib/runMode'
 import type { Execution } from '@/types/automation'
@@ -9,9 +9,12 @@ interface Props {
   scenarioId: string
   rows: Execution[]
   onAnalyze: (execution: Execution) => void
-  hasMore?: boolean
-  loadingMore?: boolean
-  onLoadMore?: () => void
+  /** Numbered pages: the page shown (from 1), runs per page, and all runs of this mode. */
+  page?: number
+  pageSize?: number
+  total?: number
+  loadingPage?: boolean
+  onPage?: (page: number) => void
   /** New order from email: runs a skipped or failed run's row again. */
   onRerun?: (execution: Execution) => void
   rerunningId?: string | null
@@ -50,19 +53,99 @@ function isPending(status: string) {
   return status === 'running' || status === 'pending' || status === 'listening'
 }
 
+/** Page numbers to show: the first, the last, and two either side of the current one. */
+function pageNumbers(page: number, count: number): (number | 'gap')[] {
+  const shown: (number | 'gap')[] = []
+  for (let number = 1; number <= count; number += 1) {
+    if (number === 1 || number === count || Math.abs(number - page) <= 2) shown.push(number)
+    else if (shown[shown.length - 1] !== 'gap') shown.push('gap')
+  }
+  return shown
+}
+
+function Pager({
+  page,
+  pageSize,
+  total,
+  loading,
+  onPage,
+}: {
+  page: number
+  pageSize: number
+  total: number
+  loading: boolean
+  onPage: (page: number) => void
+}) {
+  const count = Math.max(1, Math.ceil(total / pageSize))
+  const first = (page - 1) * pageSize + 1
+  const last = Math.min(total, page * pageSize)
+  const button =
+    'inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-semibold disabled:opacity-40'
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-helm-50 px-4 py-3">
+      <span className="text-xs text-helm-400">
+        {loading ? 'Loading…' : `Runs ${first}–${last} of ${total}`}
+      </span>
+      <nav className="flex items-center gap-1" aria-label="Pages of runs">
+        <button
+          type="button"
+          onClick={() => onPage(page - 1)}
+          disabled={loading || page <= 1}
+          className={cn(button, 'text-helm-500 hover:bg-helm-50')}
+          aria-label="Newer runs"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        {pageNumbers(page, count).map((number, index) =>
+          number === 'gap' ? (
+            <span key={`gap-${index}`} className="px-1 text-xs text-helm-300">
+              …
+            </span>
+          ) : (
+            <button
+              key={number}
+              type="button"
+              onClick={() => onPage(number)}
+              disabled={loading || number === page}
+              aria-current={number === page ? 'page' : undefined}
+              className={cn(
+                button,
+                number === page ? 'bg-helm-600 text-white disabled:opacity-100' : 'text-helm-500 hover:bg-helm-50',
+              )}
+            >
+              {number}
+            </button>
+          ),
+        )}
+        <button
+          type="button"
+          onClick={() => onPage(page + 1)}
+          disabled={loading || page >= count}
+          className={cn(button, 'text-helm-500 hover:bg-helm-50')}
+          aria-label="Older runs"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </nav>
+    </div>
+  )
+}
+
 
 export function HistoryTable({
   scenarioId,
   rows,
   onAnalyze,
-  hasMore = false,
-  loadingMore = false,
-  onLoadMore,
+  page = 1,
+  pageSize = 25,
+  total = 0,
+  loadingPage = false,
+  onPage,
   onRerun,
   rerunningId = null,
 }: Props) {
   const [openId, setOpenId] = useState<string | null>(null)
-  if (rows.length === 0) {
+  if (rows.length === 0 && page <= 1) {
     return (
       <div className="rounded-2xl border border-dashed border-helm-200 bg-white px-6 py-14 text-center text-sm text-helm-400">
         Nothing has run yet.
@@ -185,17 +268,8 @@ export function HistoryTable({
           })}
         </tbody>
       </table>
-      {hasMore && onLoadMore && (
-        <div className="border-t border-helm-50 px-4 py-3 text-center">
-          <button
-            type="button"
-            onClick={onLoadMore}
-            disabled={loadingMore}
-            className="rounded-lg px-3 py-1.5 text-xs font-semibold text-helm-500 hover:bg-helm-50 disabled:opacity-60"
-          >
-            {loadingMore ? 'Loading…' : 'Show older runs'}
-          </button>
-        </div>
+      {onPage && total > pageSize && (
+        <Pager page={page} pageSize={pageSize} total={total} loading={loadingPage} onPage={onPage} />
       )}
     </div>
   )

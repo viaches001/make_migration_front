@@ -35,8 +35,12 @@ export function ScenarioDetailPage() {
   const [missing, setMissing] = useState(false)
   const [tab, setTab] = useState<DetailTab>('flow')
   const [history, setHistory] = useState<Execution[]>([])
-  const [hasMoreHistory, setHasMoreHistory] = useState(false)
-  const [loadingMore, setLoadingMore] = useState(false)
+  // Runs are shown a page at a time; the page being looked at stays put while new runs arrive.
+  const [historyPage, setHistoryPage] = useState(1)
+  const [historyTotal, setHistoryTotal] = useState(0)
+  const [historyPageSize, setHistoryPageSize] = useState(25)
+  const [loadingPage, setLoadingPage] = useState(false)
+  const historyPageRef = useRef(1)
   const [latestFull, setLatestFull] = useState<Execution | null>(null)
   const [incomplete, setIncomplete] = useState<Execution[]>([])
   const [activeExecution, setActiveExecution] = useState<Execution | null>(null)
@@ -56,12 +60,15 @@ export function ScenarioDetailPage() {
   const load = useCallback(async () => {
     const [scenarioBody, historyBody, incompleteBody] = await Promise.all([
       fetchScenario(id),
-      fetchHistory(id, mode),
+      fetchHistory(id, mode, undefined, 1),
       fetchIncomplete(id, mode),
     ])
     setScenario(scenarioBody.scenario)
+    historyPageRef.current = 1
+    setHistoryPage(1)
     setHistory(historyBody.executions.filter((row) => belongsToMode(row, mode)))
-    setHasMoreHistory(historyBody.executions.length >= historyBody.limit)
+    setHistoryTotal(historyBody.total ?? historyBody.executions.length)
+    setHistoryPageSize(historyBody.limit)
     setIncomplete(incompleteBody.executions.filter((row) => belongsToMode(row, mode)))
   }, [id, mode])
 
@@ -74,18 +81,15 @@ export function ScenarioDetailPage() {
       try {
         const [scenarioBody, historyBody, incompleteBody] = await Promise.all([
           fetchScenario(id),
-          fetchHistory(id, mode),
+          fetchHistory(id, mode, undefined, historyPageRef.current),
           fetchIncomplete(id, mode),
         ])
         if (stopped) return
-        const fresh = historyBody.executions.filter((row) => belongsToMode(row, mode))
-        const oldest = fresh[fresh.length - 1]?.startedAt ?? ''
         setScenario(scenarioBody.scenario)
-        setHistory((rows) => [
-          ...fresh,
-          // Older pages already loaded stay below the newest page.
-          ...rows.filter((row) => !fresh.some((have) => have.id === row.id) && (row.startedAt ?? '') < oldest),
-        ])
+        if (historyBody.page === historyPageRef.current) {
+          setHistory(historyBody.executions.filter((row) => belongsToMode(row, mode)))
+          setHistoryTotal(historyBody.total ?? historyBody.executions.length)
+        }
         setIncomplete(incompleteBody.executions.filter((row) => belongsToMode(row, mode)))
       } catch {
         // The next refresh tries again.
@@ -109,19 +113,19 @@ export function ScenarioDetailPage() {
     setLatestFull(null)
   }, [mode])
 
-  async function loadOlder() {
-    const oldest = history[history.length - 1]
-    if (!oldest?.startedAt) return
-    setLoadingMore(true)
+  async function goToPage(page: number) {
+    setLoadingPage(true)
     try {
-      const body = await fetchHistory(id, mode, oldest.startedAt)
-      const older = body.executions.filter((row) => belongsToMode(row, mode))
-      setHistory((rows) => [...rows, ...older.filter((row) => !rows.some((have) => have.id === row.id))])
-      setHasMoreHistory(body.executions.length >= body.limit)
+      const body = await fetchHistory(id, mode, undefined, page)
+      historyPageRef.current = page
+      setHistoryPage(page)
+      setHistory(body.executions.filter((row) => belongsToMode(row, mode)))
+      setHistoryTotal(body.total ?? body.executions.length)
+      setHistoryPageSize(body.limit)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not load older runs')
+      setError(err instanceof Error ? err.message : 'Could not load these runs')
     } finally {
-      setLoadingMore(false)
+      setLoadingPage(false)
     }
   }
 
@@ -416,9 +420,11 @@ export function ScenarioDetailPage() {
   const latestRow = history.find((row) => row.status !== 'pending') ?? null
   const shownExecution =
     flowExecution ?? (latestFull && latestFull.id === latestRow?.id ? latestFull : latestRow)
-  const historyRows = pendingRun
-    ? [pendingRun, ...history.filter((row) => row.status !== 'running')]
-    : history
+  // A run just started shows at the top of the first page.
+  const historyRows =
+    pendingRun && historyPage === 1
+      ? [pendingRun, ...history.filter((row) => row.status !== 'running')]
+      : history
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -527,9 +533,11 @@ export function ScenarioDetailPage() {
             scenarioId={id}
             rows={historyRows}
             onAnalyze={setActiveExecution}
-            hasMore={hasMoreHistory && !pendingRun}
-            loadingMore={loadingMore}
-            onLoadMore={() => void loadOlder()}
+            page={historyPage}
+            pageSize={historyPageSize}
+            total={historyTotal}
+            loadingPage={loadingPage}
+            onPage={(page) => void goToPage(page)}
             onRerun={inboxScenario ? (row) => void handleRerun(row) : undefined}
             rerunningId={rerunningId}
           />

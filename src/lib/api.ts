@@ -51,11 +51,15 @@ export function saveRecipients(id: string, recipients: EmailRecipients) {
   })
 }
 
-/** Light rows of one mode, newest first. Pass the oldest shown startedAt as `before` for the next page. */
-export function fetchHistory(id: string, mode: RunMode, before?: string) {
+/** Light rows of one mode, newest first. Pass `page` (1, 2, …) for numbered pages with the total,
+ * or the oldest shown startedAt as `before` for the next page. */
+export function fetchHistory(id: string, mode: RunMode, before?: string, page?: number) {
   const params = new URLSearchParams({ mode })
   if (before) params.set('before', before)
-  return request<{ executions: Execution[]; limit: number }>(`/api/scenarios/${id}/history?${params.toString()}`)
+  if (page) params.set('page', String(page))
+  return request<{ executions: Execution[]; limit: number; page?: number; total?: number }>(
+    `/api/scenarios/${id}/history?${params.toString()}`,
+  )
 }
 
 /** An email's inline signature picture (cid:NAME), served by the API so a sent email can be shown. */
