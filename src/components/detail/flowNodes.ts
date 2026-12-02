@@ -55,7 +55,7 @@ export function inboxFlowOutcome(execution: Pick<Execution, 'status' | 'summary'
   const summary = execution.summary ?? ''
   const stage = execution.order?.stage
   if (execution.status === 'listening') return { current: 0 }
-  const writing = stage === 'fill' || stage === 'revise'
+  const writing = stage === 'links' || stage === 'fill' || stage === 'revise'
   if (execution.status === 'running' || execution.status === 'pending') return { current: writing ? 2 : 1 }
   if (execution.status === 'error') return { current: writing ? 2 : 1, stopped: true }
   if (summary.startsWith('Stopped.') || summary.startsWith('Skipped.')) return { current: 1, stopped: true }
