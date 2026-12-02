@@ -69,12 +69,15 @@ function Pager({
   total,
   loading,
   onPage,
+  top = false,
 }: {
   page: number
   pageSize: number
   total: number
   loading: boolean
   onPage: (page: number) => void
+  /** Above the table: a line below it instead of above. */
+  top?: boolean
 }) {
   const count = Math.max(1, Math.ceil(total / pageSize))
   const first = (page - 1) * pageSize + 1
@@ -82,7 +85,12 @@ function Pager({
   const button =
     'inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-semibold disabled:opacity-40'
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-helm-50 px-4 py-3">
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-3 border-helm-50 px-4 py-2.5',
+        top ? 'border-b' : 'border-t',
+      )}
+    >
       <span className="text-xs text-helm-400">
         {loading ? 'Loading…' : `Runs ${first}–${last} of ${total}`}
       </span>
@@ -153,8 +161,12 @@ export function HistoryTable({
     )
   }
 
+  const paged = Boolean(onPage) && total > pageSize
   return (
     <div className="overflow-hidden rounded-2xl border border-helm-100 bg-white">
+      {paged && onPage && (
+        <Pager page={page} pageSize={pageSize} total={total} loading={loadingPage} onPage={onPage} top />
+      )}
       <table className="w-full text-left text-sm">
         <thead className="bg-canvas/80 text-[11px] uppercase tracking-wider text-helm-300">
           <tr>
@@ -268,7 +280,7 @@ export function HistoryTable({
           })}
         </tbody>
       </table>
-      {onPage && total > pageSize && (
+      {paged && onPage && (
         <Pager page={page} pageSize={pageSize} total={total} loading={loadingPage} onPage={onPage} />
       )}
     </div>
