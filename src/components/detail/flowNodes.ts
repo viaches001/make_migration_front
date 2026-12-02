@@ -215,7 +215,7 @@ function mondayMatchFields(order?: OrderSnapshot): FlowField[] {
         widths: ['32%', '40%', '12%', '16%'],
         rows: lines.map((line) => [
           line.product || '—',
-          line.item ? `${line.item}${line.code ? ` (${line.code})` : ''}` : 'Needs review: Items left blank for the AM',
+          line.item ? `${line.item}${line.code ? ` (${line.code})` : ''}` : 'Left blank for the AM to link',
           line.cases ? `${line.cases}${line.readAs === 'bottles' ? ' (from bottles)' : ''}` : '—',
           line.casePrice || '—',
         ]),
