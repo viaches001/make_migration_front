@@ -22,7 +22,8 @@ import { belongsToMode } from '@/lib/runMode'
 import { CompareView } from '@/components/detail/CompareView'
 import { DetailTabs, type DetailTab } from '@/components/detail/DetailTabs'
 import { FlowView } from '@/components/detail/FlowView'
-import { flowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome } from '@/components/detail/flowNodes'
+import { flowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome } from '@/components/detail/flowNodes'
+import { QuickBooksConnection } from '@/components/detail/QuickBooksConnection'
 import { HistoryTable } from '@/components/detail/HistoryTable'
 import { IncompleteTable } from '@/components/detail/IncompleteTable'
 import { AiErrorPanel } from '@/components/panels/AiErrorPanel'
@@ -181,6 +182,7 @@ export function ScenarioDetailPage() {
   const popScenario = id === 'sc-inventory-sync-pop'
   const receivedScenario = id === 'sc-po-received-email'
   const pickupScenario = id === 'sc-ready-for-pickup-email'
+  const invoiceScenario = id === 'sc-create-quickbooks-invoice'
   const inboundScenario = id === 'sc-inbound-complete-email'
   const inboxScenario = id === 'sc-new-order-from-email'
   const brandScenario = id === 'sc-brand-approval-email'
@@ -191,7 +193,9 @@ export function ScenarioDetailPage() {
       ? 'Received'
       : pickupScenario
         ? 'Staged'
-        : null
+        : invoiceScenario
+          ? 'Create Invoice'
+          : null
   // Test runs of these wait for the next Monday event instead of picking an order.
   // New order from email listens too in Test mode: for the next email to the orders mailbox.
   const listenerScenario = inboundScenario || outgoingStatus !== null || inboxScenario
@@ -203,7 +207,9 @@ export function ScenarioDetailPage() {
       ? poReceivedFlowOutcome
       : pickupScenario
         ? pickupFlowOutcome
-        : inboundScenario
+        : invoiceScenario
+          ? invoiceFlowOutcome
+          : inboundScenario
           ? inboundFlowOutcome
           : inboxScenario
             ? inboxFlowOutcome
@@ -222,7 +228,9 @@ export function ScenarioDetailPage() {
             ? poReceivedFlowOutcome(body.execution)
             : pickupScenario
               ? pickupFlowOutcome(body.execution)
-              : inboundScenario
+              : invoiceScenario
+                ? invoiceFlowOutcome(body.execution)
+                : inboundScenario
                 ? inboundFlowOutcome(body.execution)
                 : { current: 0 },
       )
@@ -250,6 +258,8 @@ export function ScenarioDetailPage() {
       setProgressNote(
         inboxScenario
           ? 'Listening for a new row in Submitted Queue. Send an email to orders@helmsmanimports.com: when Monday adds it as a row, its email is read and, if it is a purchase order, that row is filled in.'
+          : invoiceScenario
+            ? 'Listening for an order set to Create Invoice on Monday. The practice run only shows the invoice it would make: nothing is made in QuickBooks or changed on Monday.'
           : outgoingStatus
             ? `Listening for an order set to ${outgoingStatus} on Monday. The email goes to ${practiceAddress}, then listening stops.`
             : `Listening for a Monday inbound complete event. The email goes to ${practiceAddress}, then listening stops.`,
@@ -455,7 +465,7 @@ export function ScenarioDetailPage() {
                 <span
                   role="status"
                   className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700"
-                  title="Runs here email real clients and update Monday."
+                  title={invoiceScenario ? 'Runs here make real QuickBooks invoices and update Monday.' : 'Runs here email real clients and update Monday.'}
                 >
                   <span className="h-2 w-2 rounded-full bg-red-500" aria-hidden="true" />
                   You are in Live mode
@@ -468,6 +478,11 @@ export function ScenarioDetailPage() {
                   {scenario.description}
                 </p>
               </>
+            )}
+            {invoiceScenario && (
+              <div className="mt-2">
+                <QuickBooksConnection />
+              </div>
             )}
           </div>
 
@@ -562,7 +577,9 @@ export function ScenarioDetailPage() {
                     ? 'received'
                     : pickupScenario
                       ? 'pickup'
-                      : inboundScenario
+                      : invoiceScenario
+                        ? 'invoice'
+                        : inboundScenario
                         ? 'inbound'
                         : inboxScenario
                           ? 'inbox'

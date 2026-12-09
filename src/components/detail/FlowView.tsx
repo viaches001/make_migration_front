@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowRight, Check, Sparkles, FileDown, FilePlus2, Filter, Mail, MailSearch, Square, Webhook, X } from 'lucide-react'
+import { ArrowRight, Check, Sparkles, FileDown, FilePlus2, Filter, Mail, MailSearch, Receipt, Search, Square, Webhook, X } from 'lucide-react'
 import type { EmailRecipients, Execution } from '@/types/automation'
 import { RecipientsEditor } from '@/components/detail/RecipientsEditor'
 import { cn, friendlyText } from '@/lib/format'
-import { inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, nodeDetail, pickupNodeDetail, poReceivedNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
+import { inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, pickupNodeDetail, poReceivedNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
 
 export type { FlowProgress }
 
@@ -173,6 +173,47 @@ const receivedSteps: Step[] = [
   },
 ]
 
+const invoiceSteps: Step[] = [
+  {
+    icon: Webhook,
+    kicker: 'Start',
+    title: 'Order is set to Create Invoice',
+    detail: 'Starts when an account manager sets Client Status to Create Invoice.',
+  },
+  {
+    icon: Square,
+    kicker: 'Order',
+    title: 'Read the order',
+    detail: 'Opens the Distributor Partner, Client, Carrier, PO number, shipped date and subitems.',
+  },
+  {
+    icon: Filter,
+    kicker: 'Check',
+    title: 'Create Invoice',
+    detail: 'Continues only for Create Invoice, with a Distributor Partner and no invoice number yet.',
+    stop: 'Another status, or an order already invoiced, stops here.',
+  },
+  {
+    icon: Search,
+    kicker: 'QuickBooks',
+    title: 'Find customer and items',
+    detail: 'Matches the distributor’s Legal Name to a customer, and each subitem to a product.',
+    stop: 'No match, or several, stops here.',
+  },
+  {
+    icon: Receipt,
+    kicker: 'QuickBooks',
+    title: 'Create the invoice',
+    detail: 'Numbers it from the Invoice Counter and makes it in QuickBooks. Practice only shows it.',
+  },
+  {
+    icon: FilePlus2,
+    kicker: 'Monday',
+    title: 'Update Monday',
+    detail: 'Invoice Number on the order, counter +1, A/R Follow-Ups row with the PDF, then Invoice Sent.',
+  },
+]
+
 const steps: Step[] = [
   {
     icon: Webhook,
@@ -309,7 +350,7 @@ function stepState(index: number, progress: FlowProgress | null) {
 }
 
 interface Props {
-  variant?: 'brand' | 'received' | 'pickup' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop'
+  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop'
   progress?: FlowProgress | null
   execution?: Execution | null
   mailMode?: 'log' | 'ses' | null
@@ -351,6 +392,8 @@ export function FlowView({
           ? receivedSteps
           : variant === 'pickup'
             ? pickupSteps
+            : variant === 'invoice'
+            ? invoiceSteps
             : variant === 'inbound'
               ? inboundSteps
               : variant === 'inbox'
@@ -373,6 +416,8 @@ export function FlowView({
                 ? poReceivedNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
                 : variant === 'pickup'
                   ? pickupNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
+                  : variant === 'invoice'
+                  ? invoiceNodeDetail(selected, execution ?? null, boardName, boardId)
                   : variant === 'inbound'
                     ? inboundNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
                   : inboxTest
@@ -399,6 +444,8 @@ export function FlowView({
               ? 'PO received steps'
               : variant === 'pickup'
                 ? 'Ready for pick up steps'
+                : variant === 'invoice'
+                ? 'Create QuickBooks invoice steps'
                 : variant === 'inbound'
                   ? 'Inbound complete steps'
                   : variant === 'inbox'

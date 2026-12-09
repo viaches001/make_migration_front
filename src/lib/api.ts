@@ -1,4 +1,4 @@
-import type { EmailRecipients, Execution, Scenario, ScenarioStatus } from '@/types/automation'
+import type { EmailRecipients, Execution, QuickBooksStatus, Scenario, ScenarioStatus } from '@/types/automation'
 
 const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -60,6 +60,19 @@ export function fetchHistory(id: string, mode: RunMode, before?: string, page?: 
   return request<{ executions: Execution[]; limit: number; page?: number; total?: number }>(
     `/api/scenarios/${id}/history?${params.toString()}`,
   )
+}
+
+export function fetchQuickBooksStatus() {
+  return request<QuickBooksStatus>('/api/quickbooks/status')
+}
+
+/** Intuit's sign-in page; afterwards QuickBooks sends the person back to `returnTo`. */
+export function quickBooksConnectUrl(returnTo: string) {
+  return `${apiBase}/api/quickbooks/connect?returnTo=${encodeURIComponent(returnTo)}`
+}
+
+export function disconnectQuickBooks() {
+  return request<QuickBooksStatus>('/api/quickbooks/disconnect', { method: 'POST' })
 }
 
 /** An email's inline signature picture (cid:NAME), served by the API so a sent email can be shown. */

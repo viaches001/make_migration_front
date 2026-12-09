@@ -1132,3 +1132,183 @@ export function inboxNodeDetail(
     notice: notice ?? (filled && order?.mondayProblems?.length ? { tone: 'warning', text: order.mondayProblems.join(' ') } : null),
   }
 }
+
+/**
+ * Create QuickBooks invoice: 0 start, 1 read the order, 2 check, 3 find in QuickBooks,
+ * 4 create the invoice, 5 update Monday. Practice runs stop being real after step 3.
+ */
+export function invoiceFlowOutcome(execution: Pick<Execution, 'status' | 'summary'>): FlowProgress {
+  if (execution.status === 'listening') return { current: 0 }
+  if (execution.status === 'running' || execution.status === 'pending') return { current: 1 }
+  const summary = execution.summary ?? ''
+  if (summary.startsWith('Stopped.')) return { current: 2, stopped: true }
+  if (summary.includes('was made in QuickBooks')) return { current: 5, stopped: true }
+  if (execution.status === 'incomplete') {
+    if (summary.includes('already has invoice') || summary.includes('no Distributor Partner')) {
+      return { current: 2, stopped: true }
+    }
+    return { current: 3, stopped: true }
+  }
+  if (execution.status === 'error') {
+    if (summary.includes('Another invoice') || summary.includes('QuickBooks already has invoice')) {
+      return { current: 4, stopped: true }
+    }
+    if (summary.includes('QuickBooks')) return { current: 3, stopped: true }
+    return { current: 1, stopped: true }
+  }
+  return { current: 6 }
+}
+
+function dollars(value?: number | string | null) {
+  const amount = Number(value)
+  if (!Number.isFinite(amount)) return '—'
+  return amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+}
+
+export function invoiceNodeDetail(
+  index: number,
+  execution: Execution | null,
+  boardName: string,
+  boardId: string,
+): FlowNodeDetail {
+  const order = execution?.order
+  const invoice = execution?.invoice
+  const outcome = execution ? invoiceFlowOutcome(execution) : null
+  const waiting = execution?.status === 'listening'
+  const ran = waiting ? index === 0 : Boolean(outcome && (!outcome.stopped || index <= outcome.current))
+  const stoppedHere = Boolean(outcome?.stopped && outcome.current === index)
+  const summary = execution?.summary ?? ''
+  const practice = execution?.mode === 'test'
+  const notRun = [{ label: 'Value', value: execution ? NOT_RUN : EMPTY }]
+  const stopNotice = (tone: 'error' | 'warning'): FlowNotice | null =>
+    stoppedHere ? { tone, text: friendlyText(summary) } : null
+
+  if (index === 0) {
+    return {
+      settings: [...mondayBoard(boardName, boardId), { label: 'Watched column', value: 'Client Status' }],
+      input: waiting
+        ? [{ label: 'Source', value: 'Waiting for Monday' }]
+        : execution
+          ? [{ label: 'Source', value: order?.source || 'monday' }]
+          : [{ label: 'Value', value: EMPTY }],
+      output: waiting
+        ? [{ label: 'Order', value: 'No order set to Create Invoice yet' }]
+        : execution
+          ? [{ label: 'Order', value: order?.name || 'An order changed' }]
+          : [{ label: 'Value', value: EMPTY }],
+      notice: null,
+    }
+  }
+  if (index === 1) {
+    const lines = order?.lines ?? []
+    return {
+      settings: [
+        ...mondayBoard(boardName, boardId),
+        { label: 'Reads', value: 'Distributor Partner (and its Legal Name), Client, Carrier, PO Number, Shipped Date and the subitems' },
+      ],
+      input: execution ? [{ label: 'Pulse ID', value: order?.pulseId || '—' }] : [{ label: 'Value', value: EMPTY }],
+      output: !ran
+        ? notRun
+        : [
+            { label: 'Name', value: order?.name || '—' },
+            { label: 'Distributor Partner', value: order?.distributorName || '—' },
+            { label: 'Legal Name', value: order?.distributorLegalName || '—' },
+            { label: 'Client', value: order?.clientName || '—' },
+            { label: 'Carrier', value: order?.carrierName || '—' },
+            { label: 'PO Number', value: order?.poNumber || '—' },
+            { label: 'Shipped Date', value: order?.shippedDate || '—' },
+            {
+              label: 'Subitems',
+              value: '',
+              table: {
+                headers: ['Item', 'Qty', 'Unit price'],
+                rows: lines.map((line) => [line.itemName || line.name || '—', line.quantity || '—', line.unitPrice || '—']),
+                widths: ['60%', '15%', '25%'],
+              },
+            },
+          ],
+      notice: execution?.status === 'error' && stoppedHere ? stopNotice('error') : null,
+    }
+  }
+  if (index === 2) {
+    return {
+      settings: [
+        { label: 'Continues when', value: 'Client Status is Create Invoice' },
+        { label: 'And', value: 'A Distributor Partner is picked and Invoice Number is still empty' },
+      ],
+      input: execution
+        ? [
+            { label: 'Client Status', value: order?.clientStatus || '—' },
+            { label: 'Invoice Number', value: order?.invoiceNumber || 'Empty' },
+          ]
+        : [{ label: 'Value', value: EMPTY }],
+      output: !ran ? notRun : [{ label: 'Passed', value: stoppedHere ? 'No' : 'Yes' }],
+      notice: stopNotice('warning'),
+    }
+  }
+  if (index === 3) {
+    return {
+      about: [
+        { label: 'Customer', value: 'The QuickBooks customer whose Company Name matches the Distributor Partner’s Legal Name.' },
+        { label: 'Items', value: 'Each subitem’s linked item, matched by name to a QuickBooks product or service.' },
+        { label: 'When several match', value: 'The exact name wins. Several partial matches stop the run, so nothing is billed twice.' },
+      ],
+      settings: [],
+      input: execution ? [{ label: 'Legal Name', value: order?.distributorLegalName || '—' }] : [{ label: 'Value', value: EMPTY }],
+      output: !ran || stoppedHere
+        ? stoppedHere
+          ? [{ label: 'Result', value: 'Stopped' }]
+          : notRun
+        : [
+            { label: 'Customer', value: invoice?.customer || '—' },
+            { label: 'Lines', value: String(invoice?.lines.length ?? 0) },
+          ],
+      notice: stopNotice(execution?.status === 'error' ? 'error' : 'warning'),
+    }
+  }
+  if (index === 4) {
+    const lines = invoice?.lines ?? []
+    return {
+      about: [
+        { label: 'Invoice number', value: 'Prepend + Invoice Count from the Invoice Counter board, for example HM7110.' },
+        { label: 'Date', value: 'Shipped Date (QuickBooks uses today when it is empty). QuickBooks sets the due date from the customer’s terms.' },
+        { label: 'Also', value: 'PO Number as tracking number and in the memo, Client in the custom field, Carrier as ship via.' },
+        { label: 'Practice', value: 'Shows the invoice it would make. Nothing is made in QuickBooks.' },
+      ],
+      settings: [],
+      input: invoice ? [{ label: 'Customer', value: invoice.customer }] : [{ label: 'Value', value: execution ? NOT_RUN : EMPTY }],
+      output: !ran || !invoice
+        ? notRun
+        : [
+            { label: practice ? 'Would make invoice' : 'Invoice', value: invoice.docNumber },
+            { label: 'Total', value: dollars(invoice.total) },
+            ...(invoice.dueDate ? [{ label: 'Due', value: invoice.dueDate }] : []),
+            {
+              label: 'Lines',
+              value: '',
+              table: {
+                headers: ['Item', 'Qty', 'Price', 'Amount'],
+                rows: lines.map((line) => [line.description, String(line.qty), dollars(line.unitPrice), dollars(line.amount)]),
+                widths: ['46%', '12%', '20%', '22%'],
+              },
+            },
+          ],
+      notice: stopNotice('error'),
+    }
+  }
+  return {
+    about: [
+      { label: 'Order', value: 'Invoice Number is written first, then Client Status is set to Invoice Sent at the end.' },
+      { label: 'Invoice Counter', value: 'Invoice Count goes up by the Incrementor.' },
+      { label: 'A/R Follow-Ups', value: 'A new row in Current with the invoice PDF, total, due date, PO number, distributor and client.' },
+    ],
+    settings: [],
+    input: invoice ? [{ label: 'Invoice', value: invoice.docNumber }] : [{ label: 'Value', value: execution ? NOT_RUN : EMPTY }],
+    output: !ran
+      ? notRun
+      : practice
+        ? [{ label: 'Result', value: 'Practice run: Monday was not changed.' }]
+        : [{ label: 'Result', value: friendlyText(summary || '—') }],
+    notice: stopNotice('error'),
+  }
+}

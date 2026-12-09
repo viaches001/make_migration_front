@@ -41,6 +41,39 @@ export interface Execution {
   emails?: LoggedEmail[]
   order?: OrderSnapshot
   inventory?: InventoryRun
+  /** Create QuickBooks invoice: the invoice made (Live) or that would be made (practice). */
+  invoice?: InvoiceRecord
+}
+
+export interface InvoiceRecord {
+  docNumber: string
+  customer: string
+  customerId?: string
+  total: number
+  txnDate?: string
+  dueDate?: string
+  id?: string
+  shipMethod?: string
+  client?: string
+  arItemId?: string
+  pdfAttached?: boolean
+  lines: Array<{ item: string; description: string; qty: number; unitPrice: number; amount: number }>
+}
+
+export interface InvoiceOrderLine {
+  subitemId: string
+  name: string
+  itemName: string
+  quantity: string
+  unitPrice: string
+}
+
+export interface QuickBooksStatus {
+  configured: boolean
+  connected: boolean
+  companyName: string
+  connectedAt: string | null
+  environment: string
 }
 
 export interface OrderLine {
@@ -129,6 +162,14 @@ export interface OrderSnapshot {
   mondayMatch?: MondayMatch
   sender?: string
   receivedAt?: string
+  /** Create QuickBooks invoice: what the order bills. */
+  invoiceNumber?: string | null
+  shippedDate?: string | null
+  distributorName?: string | null
+  distributorLegalName?: string | null
+  clientName?: string | null
+  carrierName?: string | null
+  lines?: InvoiceOrderLine[]
   files?: Array<{ assetId?: string; fileName?: string; publicUrl?: string | null }>
 }
 
