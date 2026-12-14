@@ -502,6 +502,89 @@ export function inventoryFlowOutcome(execution: Pick<Execution, 'status' | 'inve
   return { current: 4 }
 }
 
+/** PO sync: 0 Monday, 1 read the orders, 2 save. */
+export function poSyncFlowOutcome(execution: Pick<Execution, 'status' | 'summary' | 'sync'>): FlowProgress {
+  if (execution.status === 'running' || execution.status === 'pending') return { current: 1 }
+  if (execution.status === 'error') return { current: execution.sync ? 2 : 1, stopped: true }
+  return { current: 3 }
+}
+
+function syncAction(action: string) {
+  if (action === 'update') return 'Updated'
+  if (action === 'added') return 'Added'
+  if (action === 'add') return 'Would add'
+  if (action === 'restored') return 'Restored'
+  return action.charAt(0).toUpperCase() + action.slice(1)
+}
+
+export function poSyncNodeDetail(index: number, execution: Execution | null): FlowNodeDetail {
+  const run = execution?.sync
+  const finished = execution?.status === 'success' || execution?.status === 'warning'
+  const status = [{ label: 'Status', value: friendlyText(execution?.summary || 'Working.') }]
+  const trigger = !execution
+    ? EMPTY
+    : run?.wholeBoard
+      ? execution.order?.source === 'schedule'
+        ? 'Daily check of the whole board'
+        : 'Run: every order on the board'
+      : `Monday event${run?.event ? ` (${run.event})` : ''}`
+  const items = (run?.items ?? []).map((item) => [
+    item.id,
+    item.name || '',
+    item.state || '',
+    item.group || '',
+    item.status || '',
+  ])
+  const checked = Object.entries(run?.checked ?? {}).map(([name, count]) => [name, String(count)])
+  const changes = (run?.changes ?? []).map((change) => [
+    change.database,
+    change.name || change.mondayId,
+    syncAction(change.action),
+    [change.statusBefore, change.groupBefore].filter(Boolean).join(' · ') || '—',
+    [change.status, change.group].filter(Boolean).join(' · ') || '—',
+  ])
+  const more = (run?.changeCount ?? 0) > changes.length ? ` (first ${changes.length} of ${run?.changeCount})` : ''
+  const steps: FlowNodeDetail[] = [
+    {
+      settings: [],
+      input: status,
+      output: [{ label: 'Started by', value: trigger }],
+      notice: null,
+    },
+    {
+      settings: [],
+      input: status,
+      output: run?.wholeBoard
+        ? [{ label: 'Orders on the board', value: run.boardOrders != null ? String(run.boardOrders) : EMPTY }]
+        : items.length
+          ? [tableField('Order on Monday', ['Item', 'Name', 'State', 'Group', 'Client Status'], items)]
+          : [{ label: 'Order on Monday', value: execution ? '—' : EMPTY }],
+      notice: null,
+    },
+    {
+      settings: [],
+      input: status,
+      output: [
+        ...(checked.length ? [tableField('Rows checked', ['Database', 'Rows'], checked)] : []),
+        changes.length
+          ? tableField(`Rows changed${more}`, ['Database', 'Order', 'Change', 'Was', 'Now'], changes)
+          : { label: 'Rows changed', value: finished ? 'Nothing needed a change' : EMPTY },
+        ...((run?.problems ?? []).length
+          ? [{ label: 'Not saved', value: (run?.problems ?? []).join('; ') }]
+          : []),
+      ],
+      notice: null,
+    },
+  ]
+  const chosen = steps[index] ?? { settings: [], input: status, output: status, notice: null }
+  if (execution?.status === 'error' && index === poSyncFlowOutcome(execution).current) {
+    chosen.notice = { tone: 'error', text: friendlyText(execution.summary || 'The sync stopped.') }
+  } else if (execution?.status === 'warning' && index === 2) {
+    chosen.notice = { tone: 'warning', text: friendlyText(execution.summary || '') }
+  }
+  return chosen
+}
+
 function shownStep(execution: Execution | null) {
   if (!execution) return -1
   if (execution.status === 'success' || execution.status === 'warning') return 4

@@ -22,7 +22,7 @@ import { belongsToMode } from '@/lib/runMode'
 import { CompareView } from '@/components/detail/CompareView'
 import { DetailTabs, type DetailTab } from '@/components/detail/DetailTabs'
 import { FlowView } from '@/components/detail/FlowView'
-import { flowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome } from '@/components/detail/flowNodes'
+import { flowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome, poSyncFlowOutcome } from '@/components/detail/flowNodes'
 import { QuickBooksConnection } from '@/components/detail/QuickBooksConnection'
 import { HistoryTable } from '@/components/detail/HistoryTable'
 import { IncompleteTable } from '@/components/detail/IncompleteTable'
@@ -186,6 +186,7 @@ export function ScenarioDetailPage() {
   const inboundScenario = id === 'sc-inbound-complete-email'
   const inboxScenario = id === 'sc-new-order-from-email'
   const brandScenario = id === 'sc-brand-approval-email'
+  const poSyncScenario = id === 'sc-po-sync'
   // Outgoing order emails wait for this Client Status on the Outgoing Orders board.
   const outgoingStatus = brandScenario
     ? 'Brand Approval'
@@ -203,6 +204,8 @@ export function ScenarioDetailPage() {
   const activeTab = showCompare || tab !== 'compare' ? tab : 'history'
   const outcomeFor = inventoryScenario || warehouseScenario || popScenario
     ? inventoryFlowOutcome
+    : poSyncScenario
+    ? poSyncFlowOutcome
     : receivedScenario
       ? poReceivedFlowOutcome
       : pickupScenario
@@ -465,7 +468,13 @@ export function ScenarioDetailPage() {
                 <span
                   role="status"
                   className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-700"
-                  title={invoiceScenario ? 'Runs here make real QuickBooks invoices and update Monday.' : 'Runs here email real clients and update Monday.'}
+                  title={
+                  invoiceScenario
+                    ? 'Runs here make real QuickBooks invoices and update Monday.'
+                    : poSyncScenario
+                      ? 'Runs here update the Helmsman production database, then staging.'
+                      : 'Runs here email real clients and update Monday.'
+                }
                 >
                   <span className="h-2 w-2 rounded-full bg-red-500" aria-hidden="true" />
                   You are in Live mode
@@ -573,6 +582,8 @@ export function ScenarioDetailPage() {
                   ? 'warehouse'
                   : popScenario
                     ? 'pop'
+                    : poSyncScenario
+                    ? 'posync'
                     : receivedScenario
                     ? 'received'
                     : pickupScenario

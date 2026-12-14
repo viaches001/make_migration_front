@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowRight, Check, Sparkles, FileDown, FilePlus2, Filter, Mail, MailSearch, Receipt, Search, Square, Webhook, X } from 'lucide-react'
+import { ArrowRight, Check, Database, Sparkles, FileDown, FilePlus2, Filter, Mail, MailSearch, Receipt, Search, Square, Webhook, X } from 'lucide-react'
 import type { EmailRecipients, Execution } from '@/types/automation'
 import { RecipientsEditor } from '@/components/detail/RecipientsEditor'
 import { cn, friendlyText } from '@/lib/format'
-import { inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, pickupNodeDetail, poReceivedNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
+import { inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, pickupNodeDetail, poReceivedNodeDetail, poSyncNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
 
 export type { FlowProgress }
 
@@ -339,6 +339,28 @@ const popSteps: Step[] = [
   },
 ]
 
+// PO sync: keeps the Helmsman orders table in step with the Outgoing Orders board.
+const poSyncSteps: Step[] = [
+  {
+    icon: Webhook,
+    kicker: 'Trigger',
+    title: 'Order changed on Monday',
+    detail: 'Client Status changed, moved to another group, or created, archived, deleted or restored. Run and the daily check take every order.',
+  },
+  {
+    icon: Search,
+    kicker: 'Monday',
+    title: 'Read the order',
+    detail: 'Reads its Client Status, group and board as they are now.',
+  },
+  {
+    icon: Database,
+    kicker: 'Save',
+    title: 'Update the orders table',
+    detail: 'Saves status and group on its orders row, or marks it deleted. Live saves production, then staging. Test saves staging only.',
+  },
+]
+
 function stepState(index: number, progress: FlowProgress | null) {
   if (!progress) return 'idle' as const
   if (progress.waiting && index === progress.current) return 'ready' as const
@@ -350,7 +372,7 @@ function stepState(index: number, progress: FlowProgress | null) {
 }
 
 interface Props {
-  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop'
+  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop' | 'posync'
   progress?: FlowProgress | null
   execution?: Execution | null
   mailMode?: 'log' | 'ses' | null
@@ -388,6 +410,8 @@ export function FlowView({
         ? warehouseSteps
         : variant === 'pop'
           ? popSteps
+          : variant === 'posync'
+          ? poSyncSteps
           : variant === 'received'
           ? receivedSteps
           : variant === 'pickup'
@@ -412,6 +436,8 @@ export function FlowView({
               ? warehouseNodeDetail(selected, execution ?? null)
               : variant === 'pop'
                 ? popNodeDetail(selected, execution ?? null)
+                : variant === 'posync'
+                ? poSyncNodeDetail(selected, execution ?? null)
                 : variant === 'received'
                 ? poReceivedNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
                 : variant === 'pickup'
@@ -440,6 +466,8 @@ export function FlowView({
             ? 'Warehouse inventory steps'
             : variant === 'pop'
               ? 'POP and packaging inventory steps'
+              : variant === 'posync'
+              ? 'PO sync steps'
               : variant === 'received'
               ? 'PO received steps'
               : variant === 'pickup'

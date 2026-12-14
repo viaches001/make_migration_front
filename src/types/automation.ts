@@ -43,6 +43,41 @@ export interface Execution {
   inventory?: InventoryRun
   /** Create QuickBooks invoice: the invoice made (Live) or that would be made (practice). */
   invoice?: InvoiceRecord
+  /** PO sync: what was checked and which orders rows changed. */
+  sync?: PoSyncRun
+}
+
+export interface PoSyncItem {
+  id: string
+  name?: string
+  state?: string
+  board?: string
+  group?: string
+  status?: string
+}
+
+export interface PoSyncChange {
+  database: string
+  orderId?: number | null
+  mondayId: string
+  name?: string
+  action: string
+  statusBefore?: string | null
+  groupBefore?: string | null
+  status?: string | null
+  group?: string | null
+}
+
+export interface PoSyncRun {
+  mode?: 'test' | 'production'
+  event?: string
+  wholeBoard?: boolean
+  boardOrders?: number | null
+  items?: PoSyncItem[]
+  checked?: Record<string, number>
+  changeCount?: number
+  changes?: PoSyncChange[]
+  problems?: string[]
 }
 
 export interface InvoiceRecord {
