@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router-dom'
-import { ArrowLeft, Play } from 'lucide-react'
+import { ArrowLeft, Play, Search, X } from 'lucide-react'
 import {
   checkInbox,
   checkMonday,
@@ -42,6 +42,13 @@ export function ScenarioDetailPage() {
   const [historyPageSize, setHistoryPageSize] = useState(25)
   const [loadingPage, setLoadingPage] = useState(false)
   const historyPageRef = useRef(1)
+  // Runs search (PO number, order, invoice…). Its results are kept apart from the normal list,
+  // so the Steps tab keeps showing the latest run.
+  const [search, setSearch] = useState('')
+  const searchRef = useRef('')
+  const foundPageRef = useRef(1)
+  const [found, setFound] = useState<{ rows: Execution[]; total: number; page: number; pageSize: number } | null>(null)
+  const [searching, setSearching] = useState(false)
   const [latestFull, setLatestFull] = useState<Execution | null>(null)
   const [incomplete, setIncomplete] = useState<Execution[]>([])
   const [activeExecution, setActiveExecution] = useState<Execution | null>(null)
@@ -91,6 +98,19 @@ export function ScenarioDetailPage() {
           setHistory(historyBody.executions.filter((row) => belongsToMode(row, mode)))
           setHistoryTotal(historyBody.total ?? historyBody.executions.length)
         }
+        const query = searchRef.current
+        if (query) {
+          const shownPage = foundPageRef.current
+          const searchBody = await fetchHistory(id, mode, undefined, shownPage, query)
+          if (!stopped && searchRef.current === query) {
+            setFound({
+              rows: searchBody.executions.filter((row) => belongsToMode(row, mode)),
+              total: searchBody.total ?? searchBody.executions.length,
+              page: shownPage,
+              pageSize: searchBody.limit,
+            })
+          }
+        }
         setIncomplete(incompleteBody.executions.filter((row) => belongsToMode(row, mode)))
       } catch {
         // The next refresh tries again.
@@ -114,9 +134,53 @@ export function ScenarioDetailPage() {
     setLatestFull(null)
   }, [mode])
 
+  // Search as the person types, a moment after they stop.
+  useEffect(() => {
+    const query = search.trim()
+    searchRef.current = query
+    if (!query) {
+      setFound(null)
+      setSearching(false)
+      return
+    }
+    setSearching(true)
+    const timer = window.setTimeout(() => {
+      fetchHistory(id, mode, undefined, 1, query)
+        .then((body) => {
+          if (searchRef.current !== query) return
+          foundPageRef.current = 1
+          setFound({
+            rows: body.executions.filter((row) => belongsToMode(row, mode)),
+            total: body.total ?? body.executions.length,
+            page: 1,
+            pageSize: body.limit,
+          })
+        })
+        .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Search failed'))
+        .finally(() => {
+          if (searchRef.current === query) setSearching(false)
+        })
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [search, id, mode])
+
   async function goToPage(page: number) {
     setLoadingPage(true)
     try {
+      const query = searchRef.current
+      if (query) {
+        const body = await fetchHistory(id, mode, undefined, page, query)
+        if (searchRef.current === query) {
+          foundPageRef.current = page
+          setFound({
+            rows: body.executions.filter((row) => belongsToMode(row, mode)),
+            total: body.total ?? body.executions.length,
+            page,
+            pageSize: body.limit,
+          })
+        }
+        return
+      }
       const body = await fetchHistory(id, mode, undefined, page)
       historyPageRef.current = page
       setHistoryPage(page)
@@ -552,14 +616,49 @@ export function ScenarioDetailPage() {
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-4 sm:px-6">
+        {activeTab === 'history' && scenario.folder !== 'Inventory' && (
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <label className="relative w-full max-w-sm">
+              <span className="sr-only">Search runs</span>
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-helm-300" aria-hidden="true" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search by PO number, order or invoice"
+                className="w-full rounded-xl border border-helm-100 bg-white py-2 pl-9 pr-9 text-sm text-helm-700 placeholder:text-helm-300 focus:border-helm-400 focus:outline-none"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-helm-300 hover:bg-helm-50 hover:text-helm-600"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </label>
+            {search.trim() && (
+              <span className="text-xs text-helm-400" role="status">
+                {searching
+                  ? 'Searching…'
+                  : found
+                    ? `${found.total} ${found.total === 1 ? 'run matches' : 'runs match'} "${search.trim()}"`
+                    : ''}
+              </span>
+            )}
+          </div>
+        )}
         {activeTab === 'history' && (
           <HistoryTable
             scenarioId={id}
-            rows={historyRows}
+            rows={found ? found.rows : historyRows}
+            emptyText={found ? `No runs match "${search.trim()}".` : undefined}
             onAnalyze={setActiveExecution}
-            page={historyPage}
-            pageSize={historyPageSize}
-            total={historyTotal}
+            page={found ? found.page : historyPage}
+            pageSize={found ? found.pageSize : historyPageSize}
+            total={found ? found.total : historyTotal}
             loadingPage={loadingPage}
             onPage={(page) => void goToPage(page)}
             onRerun={inboxScenario ? (row) => void handleRerun(row) : undefined}

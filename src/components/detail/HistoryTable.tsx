@@ -18,6 +18,8 @@ interface Props {
   /** New order from email: runs a skipped or failed run's row again. */
   onRerun?: (execution: Execution) => void
   rerunningId?: string | null
+  /** Shown instead of "Nothing has run yet." when there are no rows, for example for a search. */
+  emptyText?: string
 }
 
 const statusStyles: Record<string, string> = {
@@ -151,12 +153,13 @@ export function HistoryTable({
   onPage,
   onRerun,
   rerunningId = null,
+  emptyText = 'Nothing has run yet.',
 }: Props) {
   const [openId, setOpenId] = useState<string | null>(null)
   if (rows.length === 0 && page <= 1) {
     return (
       <div className="rounded-2xl border border-dashed border-helm-200 bg-white px-6 py-14 text-center text-sm text-helm-400">
-        Nothing has run yet.
+        {emptyText}
       </div>
     )
   }
