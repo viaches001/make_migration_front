@@ -15,7 +15,7 @@ export function ScenarioCard({ scenario, onToggle }: Props) {
   return (
     <article
       className={cn(
-        'group rounded-2xl border bg-white p-5 shadow-sm transition',
+        'group relative cursor-pointer rounded-2xl border bg-white p-5 shadow-sm transition',
         isOn
           ? 'border-helm-200 hover:border-helm-400 hover:shadow-md'
           : 'border-helm-100 opacity-80 hover:opacity-100',
@@ -35,7 +35,8 @@ export function ScenarioCard({ scenario, onToggle }: Props) {
           </div>
           <Link
             to={`/scenarios/${scenario.id}`}
-            className="font-display text-base font-semibold leading-snug text-helm-700 transition group-hover:text-helm-500"
+            // The link covers the whole tile, so a click anywhere on it opens the automation.
+            className="font-display text-base font-semibold leading-snug text-helm-700 transition after:absolute after:inset-0 after:rounded-2xl after:content-[''] group-hover:text-helm-500"
           >
             {scenario.name}
           </Link>
@@ -49,7 +50,7 @@ export function ScenarioCard({ scenario, onToggle }: Props) {
             aria-checked={isOn}
             onClick={() => onToggle(scenario.id)}
             className={cn(
-              'relative h-7 w-12 shrink-0 rounded-full transition',
+              'relative z-10 h-7 w-12 shrink-0 rounded-full transition',
               isOn ? 'bg-helm-500' : 'bg-slate-300',
             )}
           >
