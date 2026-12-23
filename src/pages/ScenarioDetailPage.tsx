@@ -22,7 +22,7 @@ import { belongsToMode } from '@/lib/runMode'
 import { CompareView } from '@/components/detail/CompareView'
 import { DetailTabs, type DetailTab } from '@/components/detail/DetailTabs'
 import { FlowView } from '@/components/detail/FlowView'
-import { flowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome, poSyncFlowOutcome } from '@/components/detail/flowNodes'
+import { arFlowOutcome, flowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome, poSyncFlowOutcome } from '@/components/detail/flowNodes'
 import { QuickBooksConnection } from '@/components/detail/QuickBooksConnection'
 import { HistoryTable } from '@/components/detail/HistoryTable'
 import { IncompleteTable } from '@/components/detail/IncompleteTable'
@@ -247,6 +247,7 @@ export function ScenarioDetailPage() {
   const receivedScenario = id === 'sc-po-received-email'
   const pickupScenario = id === 'sc-ready-for-pickup-email'
   const invoiceScenario = id === 'sc-create-quickbooks-invoice'
+  const arScenario = id === 'sc-ar-followup-email'
   const inboundScenario = id === 'sc-inbound-complete-email'
   const inboxScenario = id === 'sc-new-order-from-email'
   const brandScenario = id === 'sc-brand-approval-email'
@@ -260,7 +261,9 @@ export function ScenarioDetailPage() {
         ? 'Staged'
         : invoiceScenario
           ? 'Create Invoice'
-          : null
+          : arScenario
+            ? 'Send Followup'
+            : null
   // Test runs of these wait for the next Monday event instead of picking an order.
   // New order from email listens too in Test mode: for the next email to the orders mailbox.
   const listenerScenario = inboundScenario || outgoingStatus !== null || inboxScenario
@@ -276,6 +279,8 @@ export function ScenarioDetailPage() {
         ? pickupFlowOutcome
         : invoiceScenario
           ? invoiceFlowOutcome
+          : arScenario
+          ? arFlowOutcome
           : inboundScenario
           ? inboundFlowOutcome
           : inboxScenario
@@ -297,6 +302,8 @@ export function ScenarioDetailPage() {
               ? pickupFlowOutcome(body.execution)
               : invoiceScenario
                 ? invoiceFlowOutcome(body.execution)
+                : arScenario
+                ? arFlowOutcome(body.execution)
                 : inboundScenario
                 ? inboundFlowOutcome(body.execution)
                 : { current: 0 },
@@ -327,6 +334,8 @@ export function ScenarioDetailPage() {
           ? 'Listening for a new row in Submitted Queue. Send an email to orders@helmsmanimports.com: when Monday adds it as a row, its email is read and, if it is a purchase order, that row is filled in.'
           : invoiceScenario
             ? 'Listening for an order set to Create Invoice on Monday. The practice run only shows the invoice it would make: nothing is made in QuickBooks or changed on Monday.'
+          : arScenario
+            ? `Listening for an A/R Follow-Ups row set to Send Followup on Monday. The email goes to ${practiceAddress} and Monday is not changed, then listening stops.`
           : outgoingStatus
             ? `Listening for an order set to ${outgoingStatus} on Monday. The email goes to ${practiceAddress}, then listening stops.`
             : `Listening for a Monday inbound complete event. The email goes to ${practiceAddress}, then listening stops.`,
@@ -689,6 +698,8 @@ export function ScenarioDetailPage() {
                       ? 'pickup'
                       : invoiceScenario
                         ? 'invoice'
+                        : arScenario
+                        ? 'ar'
                         : inboundScenario
                         ? 'inbound'
                         : inboxScenario

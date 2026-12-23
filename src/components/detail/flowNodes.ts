@@ -1395,3 +1395,157 @@ export function invoiceNodeDetail(
     notice: stopNotice('error'),
   }
 }
+
+/** A/R follow-up email: which step a run stopped at, from its summary. */
+export function arFlowOutcome(execution: Pick<Execution, 'status' | 'summary'>): FlowProgress {
+  if (execution.status === 'listening') return { current: 0 }
+  if (execution.status === 'running' || execution.status === 'pending') return { current: 1 }
+  const summary = execution.summary ?? ''
+  if (summary.startsWith('Stopped.') || summary.includes('no Invoice File')) return { current: 2, stopped: true }
+  if (summary.includes('Accounting Email or Escalation Contact')) return { current: 3, stopped: true }
+  if (summary.includes('no Due Date')) return { current: 4, stopped: true }
+  if (execution.status === 'incomplete') return { current: 4, stopped: true }
+  if (execution.status === 'error') return { current: 1, stopped: true }
+  return { current: 7 }
+}
+
+function arRecipients(order?: OrderSnapshot) {
+  const found: string[] = []
+  for (const raw of [order?.accountingEmail ?? '', order?.escalationEmail ?? '']) {
+    const email = firstEmail(raw)
+    if (email && !found.includes(email)) found.push(email)
+  }
+  return found
+}
+
+export function arNodeDetail(
+  index: number,
+  execution: Execution | null,
+  mailMode: 'log' | 'ses' | null,
+  boardName: string,
+  boardId: string,
+): FlowNodeDetail {
+  const order = execution?.order
+  const outcome = execution ? arFlowOutcome(execution) : null
+  const waiting = execution?.status === 'listening'
+  const ran = waiting ? index === 0 : Boolean(outcome && (!outcome.stopped || index <= outcome.current))
+  const stoppedHere = Boolean(outcome?.stopped && outcome.current === index)
+  const summary = execution?.summary ?? ''
+  const notRun = [{ label: 'Value', value: execution ? NOT_RUN : EMPTY }]
+  const waitingFor = execution ? null : [{ label: 'Value', value: EMPTY }]
+  const to = arRecipients(order)
+  const subject = execution?.emails?.[0]?.subject ?? ''
+  const reminder = subject.startsWith('Reminder:')
+
+  if (index === 0) {
+    return {
+      settings: [...mondayBoard(boardName, boardId), { label: 'Watched', value: 'Any change on a row' }],
+      input: waiting ? [{ label: 'Source', value: 'Waiting for Monday' }] : waitingFor ?? [{ label: 'Source', value: 'monday' }],
+      output: waiting
+        ? [{ label: 'Row', value: 'No row set to Send Followup yet' }]
+        : waitingFor ?? [{ label: 'Row', value: order?.name || 'A row changed' }],
+      notice: null,
+    }
+  }
+  if (index === 1) {
+    return {
+      settings: [...mondayBoard(boardName, boardId)],
+      input: waitingFor ?? [{ label: 'Item ID', value: order?.pulseId || '—' }],
+      output: !ran
+        ? notRun
+        : [
+            { label: 'Invoice #', value: order?.invoiceNumber || order?.name || '—' },
+            { label: 'PO #', value: order?.poNumber || '—' },
+            { label: 'Client', value: order?.clientName || '—' },
+            { label: 'Distributor', value: order?.distributorName || '—' },
+            { label: 'Due Date', value: prettyDate(order?.dueDate ?? undefined) || '—' },
+            ...(order?.mondayUrl
+              ? [
+                  {
+                    label: 'Open',
+                    value: `<a href="${escapeHtml(order.mondayUrl)}" target="_blank" rel="noreferrer" class="font-medium text-helm-600 underline">Open on Monday</a>`,
+                    html: true,
+                  },
+                ]
+              : []),
+          ],
+      notice: stoppedHere ? { tone: 'error', text: friendlyText(summary || 'The row could not be opened.') } : null,
+    }
+  }
+  if (index === 2) {
+    return {
+      settings: [
+        { label: 'Send Followup', value: 'Send Followup' },
+        { label: 'Status', value: 'Not Paid' },
+        { label: 'Invoice File', value: 'At least one file' },
+      ],
+      input: waitingFor ?? [
+        { label: 'Send Followup', value: order?.sendStatus || '—' },
+        { label: 'Status', value: order?.paymentStatus || '—' },
+        { label: 'Invoice File', value: fileNames(order) },
+      ],
+      output: !ran ? notRun : [{ label: 'Passed', value: stoppedHere ? 'No' : 'Yes' }],
+      notice: stoppedHere ? { tone: 'warning', text: friendlyText(summary) } : null,
+    }
+  }
+  if (index === 3) {
+    return {
+      settings: [
+        { label: 'To', value: 'Accounting Email and Escalation Contact (Distributors board), the first address in each' },
+      ],
+      input: waitingFor ?? [
+        { label: 'Accounting Email', value: order?.accountingEmail || '—' },
+        { label: 'Escalation Contact', value: order?.escalationEmail || '—' },
+      ],
+      output: !ran ? notRun : [{ label: 'Recipients', value: to.length ? to.join(', ') : 'No address' }],
+      notice: stoppedHere ? { tone: 'warning', text: friendlyText(summary) } : null,
+    }
+  }
+  if (index === 4) {
+    return {
+      settings: [
+        { label: 'Before the Due Date', value: 'Your Invoice # … From Helmsman Imports' },
+        { label: 'On or after the Due Date', value: 'Reminder: Your Invoice … is Past Due' },
+      ],
+      input: waitingFor ?? [{ label: 'Due Date', value: prettyDate(order?.dueDate ?? undefined) || '—' }],
+      output: !ran
+        ? notRun
+        : [{ label: 'Email', value: subject ? (reminder ? 'Past-due reminder' : 'Invoice') : '—' }],
+      notice: stoppedHere ? { tone: 'warning', text: friendlyText(summary) } : null,
+    }
+  }
+  if (index === 5) {
+    const { result, to: shownTo } = sentEmailResult(execution, ran, mailMode, to, fileNames(order))
+    return {
+      about: [
+        { label: 'Sends to', value: 'The Distributor’s Accounting Email and Escalation Contact.' },
+        { label: 'From', value: 'accounting@helmsmanimports.com' },
+      ],
+      editRecipients: true,
+      settings: [{ label: 'From', value: 'accounting@helmsmanimports.com' }],
+      input: waitingFor ?? [{ label: 'To', value: shownTo || '—' }],
+      output: !ran ? notRun : result,
+      notice: stoppedHere ? { tone: 'warning', text: friendlyText(summary) } : null,
+    }
+  }
+  const write = execution?.mondayWrites?.[0]
+  return {
+    settings: [
+      ...mondayBoard(boardName, boardId),
+      { label: 'Column', value: 'Send Followup' },
+      { label: 'New value', value: 'No send necessary' },
+    ],
+    input: waitingFor ?? [{ label: 'Row', value: order?.name || '—' }],
+    output: !ran
+      ? notRun
+      : [
+          {
+            label: 'Result',
+            value: write?.applied
+              ? 'Send Followup set to No send necessary'
+              : 'Practice run: Monday was not changed',
+          },
+        ],
+    notice: null,
+  }
+}

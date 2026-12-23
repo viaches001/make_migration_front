@@ -45,6 +45,8 @@ export interface Execution {
   invoice?: InvoiceRecord
   /** PO sync: what was checked and which orders rows changed. */
   sync?: PoSyncRun
+  /** Monday changes the run made (applied) or, in practice, would make. */
+  mondayWrites?: Array<{ boardId?: string; itemId?: string; columnId?: string; applied?: boolean; mode?: string }> | null
 }
 
 export interface PoSyncItem {
@@ -205,6 +207,12 @@ export interface OrderSnapshot {
   clientName?: string | null
   carrierName?: string | null
   lines?: InvoiceOrderLine[]
+  /** A/R follow-up email: the A/R Follow-Ups row. */
+  sendStatus?: string | null
+  paymentStatus?: string | null
+  dueDate?: string | null
+  accountingEmail?: string | null
+  escalationEmail?: string | null
   files?: Array<{ assetId?: string; fileName?: string; publicUrl?: string | null }>
 }
 

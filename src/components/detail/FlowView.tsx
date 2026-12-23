@@ -4,7 +4,7 @@ import { ArrowRight, Check, Database, Sparkles, FileDown, FilePlus2, Filter, Mai
 import type { EmailRecipients, Execution } from '@/types/automation'
 import { RecipientsEditor } from '@/components/detail/RecipientsEditor'
 import { cn, friendlyText } from '@/lib/format'
-import { inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, pickupNodeDetail, poReceivedNodeDetail, poSyncNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
+import { arNodeDetail, inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, pickupNodeDetail, poReceivedNodeDetail, poSyncNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
 
 export type { FlowProgress }
 
@@ -214,6 +214,55 @@ const invoiceSteps: Step[] = [
   },
 ]
 
+// A/R follow-up email: Make.com "6 Accounts Receivable Followup NEW".
+const arSteps: Step[] = [
+  {
+    icon: Webhook,
+    kicker: 'Start',
+    title: 'Row set to Send Followup',
+    detail: 'Starts when a row on A/R Follow-Ups changes; only Send Followup rows go on.',
+  },
+  {
+    icon: Square,
+    kicker: 'Row',
+    title: 'Read the A/R row',
+    detail: 'Opens the invoice number, PO number, client, due date, invoice file and distributor emails.',
+  },
+  {
+    icon: Filter,
+    kicker: 'Check',
+    title: 'Send Followup, not Paid',
+    detail: 'Continues only when Send Followup is set, the invoice is not Paid, and there is an Invoice File.',
+    stop: 'Paid, another Send Followup value, or no file stops here.',
+  },
+  {
+    icon: MailSearch,
+    kicker: 'Who',
+    title: 'Distributor emails',
+    detail: 'The first address in Accounting Email and in Escalation Contact.',
+    stop: 'No address stops here.',
+  },
+  {
+    icon: Receipt,
+    kicker: 'Which',
+    title: 'Invoice or reminder',
+    detail: 'Before the Due Date: the invoice. From the Due Date on: the past-due reminder.',
+    stop: 'No Due Date stops here.',
+  },
+  {
+    icon: Mail,
+    kicker: 'Send',
+    title: 'Email the invoice',
+    detail: 'From accounting@helmsmanimports.com, with the Invoice File attached.',
+  },
+  {
+    icon: FilePlus2,
+    kicker: 'Monday',
+    title: 'No send necessary',
+    detail: 'Sets Send Followup to No send necessary, so the row is emailed once. Practice leaves Monday as it is.',
+  },
+]
+
 const steps: Step[] = [
   {
     icon: Webhook,
@@ -372,7 +421,7 @@ function stepState(index: number, progress: FlowProgress | null) {
 }
 
 interface Props {
-  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop' | 'posync'
+  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'ar' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop' | 'posync'
   progress?: FlowProgress | null
   execution?: Execution | null
   mailMode?: 'log' | 'ses' | null
@@ -418,6 +467,8 @@ export function FlowView({
             ? pickupSteps
             : variant === 'invoice'
             ? invoiceSteps
+            : variant === 'ar'
+            ? arSteps
             : variant === 'inbound'
               ? inboundSteps
               : variant === 'inbox'
@@ -444,6 +495,8 @@ export function FlowView({
                   ? pickupNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
                   : variant === 'invoice'
                   ? invoiceNodeDetail(selected, execution ?? null, boardName, boardId)
+                  : variant === 'ar'
+                  ? arNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
                   : variant === 'inbound'
                     ? inboundNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
                   : inboxTest
@@ -474,6 +527,8 @@ export function FlowView({
                 ? 'Ready for pick up steps'
                 : variant === 'invoice'
                 ? 'Create QuickBooks invoice steps'
+                : variant === 'ar'
+                ? 'A/R follow-up email steps'
                 : variant === 'inbound'
                   ? 'Inbound complete steps'
                   : variant === 'inbox'
