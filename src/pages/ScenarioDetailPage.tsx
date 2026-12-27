@@ -22,7 +22,7 @@ import { belongsToMode } from '@/lib/runMode'
 import { CompareView } from '@/components/detail/CompareView'
 import { DetailTabs, type DetailTab } from '@/components/detail/DetailTabs'
 import { FlowView } from '@/components/detail/FlowView'
-import { arFlowOutcome, flowOutcome, orderHealthFlowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome, poSyncFlowOutcome } from '@/components/detail/flowNodes'
+import { arFlowOutcome, flowOutcome, numbersCheckFlowOutcome, orderHealthFlowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome, poSyncFlowOutcome } from '@/components/detail/flowNodes'
 import { QuickBooksConnection } from '@/components/detail/QuickBooksConnection'
 import { HistoryTable } from '@/components/detail/HistoryTable'
 import { IncompleteTable } from '@/components/detail/IncompleteTable'
@@ -253,6 +253,7 @@ export function ScenarioDetailPage() {
   const brandScenario = id === 'sc-brand-approval-email'
   const poSyncScenario = id === 'sc-po-sync'
   const orderHealthScenario = id === 'sc-order-health'
+  const numbersCheckScenario = id === 'sc-numbers-check'
   // Outgoing order emails wait for this Client Status on the Outgoing Orders board.
   const outgoingStatus = brandScenario
     ? 'Brand Approval'
@@ -276,6 +277,8 @@ export function ScenarioDetailPage() {
     ? poSyncFlowOutcome
     : orderHealthScenario
     ? orderHealthFlowOutcome
+    : numbersCheckScenario
+    ? numbersCheckFlowOutcome
     : receivedScenario
       ? poReceivedFlowOutcome
       : pickupScenario
@@ -549,6 +552,8 @@ export function ScenarioDetailPage() {
                     ? 'Runs here make real QuickBooks invoices and update Monday.'
                     : poSyncScenario || orderHealthScenario
                       ? 'Runs here update the Helmsman production database, then staging.'
+                      : numbersCheckScenario
+                      ? 'Runs here read the Helmsman production database, then staging, and email new flags.'
                       : 'Runs here email real clients and update Monday.'
                 }
                 >
@@ -697,6 +702,8 @@ export function ScenarioDetailPage() {
                     ? 'posync'
                     : orderHealthScenario
                     ? 'orderhealth'
+                    : numbersCheckScenario
+                    ? 'numberscheck'
                     : receivedScenario
                     ? 'received'
                     : pickupScenario

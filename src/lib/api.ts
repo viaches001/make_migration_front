@@ -44,6 +44,14 @@ export function setScenarioStatus(id: string, status: ScenarioStatus) {
 }
 
 /** Light rows, newest first. Pass the oldest shown startedAt as `before` for the next page. */
+/** Numbers check: marks one flag as expected (it stays off the email) or open again. */
+export function markNumbersCheckExpected(key: string, expected: boolean) {
+  return request<{ keys: string[] }>('/api/numbers-check/expected', {
+    method: 'PUT',
+    body: JSON.stringify({ key, expected }),
+  })
+}
+
 export function saveRecipients(id: string, recipients: EmailRecipients) {
   return request<{ scenario: Scenario }>(`/api/scenarios/${id}/recipients`, {
     method: 'PUT',

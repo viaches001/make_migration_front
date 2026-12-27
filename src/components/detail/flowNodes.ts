@@ -1,5 +1,5 @@
 import { friendlyText } from '@/lib/format'
-import type { Execution, OrderHealthEntry, OrderSnapshot } from '@/types/automation'
+import type { Execution, NumbersCheckFlag, NumbersCheckGroup, NumbersCheckMonth, OrderHealthEntry, OrderSnapshot } from '@/types/automation'
 
 export interface FlowProgress {
   current: number
@@ -15,7 +15,15 @@ export interface FlowField {
   value: string
   html?: boolean
   /** `widths` are CSS widths per column; columns share the width equally without them. */
-  table?: { headers: string[]; rows: string[][]; widths?: string[] }
+  table?: { headers: string[]; rows: string[][]; widths?: string[]; actions?: Array<FlowRowAction | null> }
+}
+
+/** A button at the end of a table row. */
+export interface FlowRowAction {
+  label: string
+  done: string
+  key: string
+  expected: boolean
 }
 
 export interface FlowNotice {
@@ -652,6 +660,116 @@ export function orderHealthNodeDetail(index: number, execution: Execution | null
   ]
   const chosen = steps[index] ?? { settings: [], input: status, output: status, notice: null }
   if (execution?.status === 'error' && index === orderHealthFlowOutcome(execution).current) {
+    chosen.notice = { tone: 'error', text: friendlyText(execution.summary || 'The check stopped.') }
+  } else if (execution?.status === 'warning' && index === 2) {
+    chosen.notice = { tone: 'warning', text: friendlyText(execution.summary || '') }
+  }
+  return chosen
+}
+
+/** Numbers check: 0 schedule, 1 recount from Monday, 2 checks, 3 AI review. */
+export function numbersCheckFlowOutcome(execution: Pick<Execution, 'status' | 'summary' | 'sync'>): FlowProgress {
+  if (execution.status === 'running' || execution.status === 'pending') return { current: 1 }
+  if (execution.status === 'error') return { current: 1, stopped: true }
+  return { current: 4 }
+}
+
+const NUMBER_KINDS: Record<string, string> = {
+  'monday-diff': 'Differs from Monday',
+  'monday-gone': 'Gone from Monday',
+  'double-order': 'Counted twice',
+  'no-product': 'Line with no product',
+  'split-product': 'Product on two records',
+  'high-mos': 'MOS too high',
+  'brand-drop': 'Brand down 70%+',
+}
+
+function wholeDollars(value?: number) {
+  return value ? `$${Math.round(value).toLocaleString('en-US')}` : '—'
+}
+
+function numberRows(flags: NumbersCheckFlag[]) {
+  return flags.map((flag) => [
+    flag.database || '',
+    NUMBER_KINDS[flag.kind] || flag.kind,
+    flag.brand || '—',
+    flag.title || '—',
+    wholeDollars(flag.amount),
+    friendlyText(flag.why || ''),
+  ])
+}
+
+export function numbersCheckNodeDetail(index: number, execution: Execution | null): FlowNodeDetail {
+  const run = execution?.sync
+  const finished = execution?.status === 'success' || execution?.status === 'warning'
+  const status = [{ label: 'Status', value: friendlyText(execution?.summary || 'Working.') }]
+  const trigger = !execution ? EMPTY : execution.order?.source === 'schedule' ? 'Daily check' : 'Run'
+  const ytd = Object.entries(run?.checked ?? {}).map(([name, counts]) => {
+    const c = (typeof counts === 'object' ? counts : {}) as Record<string, unknown>
+    const y = (c.ytd ?? {}) as Record<string, number>
+    return [name, String(c.orders ?? 0), wholeDollars(y.databaseAmount), wholeDollars(y.mondayAmount), wholeDollars((y.mondayAmount ?? 0) - (y.databaseAmount ?? 0))]
+  })
+  const months = Object.entries(run?.months ?? {}).flatMap(([name, rows]) =>
+    (rows as NumbersCheckMonth[])
+      .filter((m) => Math.abs(m.mondayAmount - m.databaseAmount) > 1 || Math.abs(m.mondayCases - m.databaseCases) > 0.1)
+      .map((m) => [name, m.month, `${m.databaseCases} cs, ${wholeDollars(m.databaseAmount)}`, `${m.mondayCases} cs, ${wholeDollars(m.mondayAmount)}`]),
+  )
+  const flags = (run?.flags ?? []) as unknown as NumbersCheckFlag[]
+  const expected = run?.expected ?? []
+  const review = (run?.review ?? []) as NumbersCheckGroup[]
+  const headers = ['Database', 'Flag', 'Brand', 'Order or product', '$', 'Why']
+  const moreFlags = (run?.flagCount ?? 0) > flags.length ? ` (first ${flags.length} of ${run?.flagCount})` : ''
+  const live = run?.mode === 'production'
+  const flagTable = (label: string, rows: NumbersCheckFlag[], expect: boolean): FlowField => {
+    const field = tableField(label, live ? [...headers, ''] : headers, numberRows(rows).map((row) => (live ? [...row, ''] : row)))
+    if (live && field.table) {
+      field.table.actions = rows.map((flag) => ({
+        key: flag.key,
+        expected: expect,
+        label: expect ? 'Mark expected' : 'Reopen',
+        done: expect ? 'Marked expected' : 'Reopened',
+      }))
+    }
+    return field
+  }
+  const steps: FlowNodeDetail[] = [
+    { settings: [], input: status, output: [{ label: 'Started by', value: trigger }], notice: null },
+    {
+      settings: [],
+      input: status,
+      output: [
+        ytd.length
+          ? tableField('Year to date', ['Database', 'Orders recounted', 'In the database', 'On Monday', 'Difference'], ytd)
+          : { label: 'Year to date', value: execution ? '—' : EMPTY },
+        ...(ytd.length
+          ? [months.length ? tableField('Months that differ', ['Database', 'Month', 'In the database', 'On Monday'], months) : { label: 'Months that differ', value: 'None' }]
+          : []),
+      ],
+      notice: null,
+    },
+    {
+      settings: [],
+      input: status,
+      output: [
+        flags.length
+          ? flagTable(`To review${moreFlags}`, flags, true)
+          : { label: 'To review', value: finished ? 'Nothing' : EMPTY },
+        ...(expected.length ? [flagTable(`Marked expected (${run?.expectedCount ?? expected.length})`, expected, false)] : []),
+        ...((run?.problems ?? []).length ? [{ label: 'Not checked', value: (run?.problems ?? []).join('; ') }] : []),
+      ],
+      notice: null,
+    },
+    {
+      settings: [],
+      input: status,
+      output: review.length
+        ? [tableField('AI review, biggest first', ['Group', '$', 'Flags', 'Likely cause', 'Fix'], review.map((g) => [g.title, wholeDollars(g.amount), String(g.keys.length), g.cause, g.fix]))]
+        : [{ label: 'AI review', value: run?.reviewProblem ? `Didn't run: ${run.reviewProblem}` : finished ? (flags.length ? 'No new flags to review' : 'Nothing to review') : EMPTY }],
+      notice: null,
+    },
+  ]
+  const chosen = steps[index] ?? { settings: [], input: status, output: status, notice: null }
+  if (execution?.status === 'error' && index === numbersCheckFlowOutcome(execution).current) {
     chosen.notice = { tone: 'error', text: friendlyText(execution.summary || 'The check stopped.') }
   } else if (execution?.status === 'warning' && index === 2) {
     chosen.notice = { tone: 'warning', text: friendlyText(execution.summary || '') }

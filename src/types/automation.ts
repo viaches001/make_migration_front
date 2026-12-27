@@ -101,6 +101,42 @@ export interface PoSyncRun {
   checkOnly?: boolean
   flagCount?: number
   flags?: OrderHealthEntry[]
+  /** Numbers check only. */
+  months?: Record<string, NumbersCheckMonth[]>
+  expectedCount?: number
+  expected?: NumbersCheckFlag[]
+  review?: NumbersCheckGroup[]
+  reviewProblem?: string | null
+}
+
+/** Numbers check: one thing that looks wrong in the app's numbers. */
+export interface NumbersCheckFlag {
+  key: string
+  kind: string
+  database?: string
+  title?: string
+  brand?: string
+  why?: string
+  amount?: number
+  cases?: number
+  shipDate?: string
+}
+
+export interface NumbersCheckMonth {
+  month: string
+  databaseCases: number
+  databaseAmount: number
+  mondayCases: number
+  mondayAmount: number
+}
+
+/** The AI's note on flags that share one cause. */
+export interface NumbersCheckGroup {
+  title: string
+  cause: string
+  fix: string
+  keys: string[]
+  amount: number
 }
 
 export interface InvoiceRecord {

@@ -4,7 +4,9 @@ import { ArrowRight, Check, Database, Sparkles, FileDown, FilePlus2, Filter, Mai
 import type { EmailRecipients, Execution } from '@/types/automation'
 import { RecipientsEditor } from '@/components/detail/RecipientsEditor'
 import { cn, friendlyText } from '@/lib/format'
-import { arNodeDetail, inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, pickupNodeDetail, orderHealthNodeDetail, poReceivedNodeDetail, poSyncNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
+import { useState } from 'react'
+import { arNodeDetail, inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, numbersCheckNodeDetail, pickupNodeDetail, orderHealthNodeDetail, poReceivedNodeDetail, poSyncNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowField, type FlowProgress, type FlowRowAction } from '@/components/detail/flowNodes'
+import { markNumbersCheckExpected } from '@/lib/api'
 
 export type { FlowProgress }
 
@@ -432,6 +434,34 @@ const orderHealthSteps: Step[] = [
   },
 ]
 
+// Numbers check: recounts the app's numbers on its own and flags what's off.
+const numbersCheckSteps: Step[] = [
+  {
+    icon: Webhook,
+    kicker: 'Trigger',
+    title: 'Every day',
+    detail: 'Runs at 8:00 AM ET, after the Order lines check, and when you press Run.',
+  },
+  {
+    icon: Search,
+    kicker: 'Recount',
+    title: 'Recount every order from Monday',
+    detail: 'Reads each shipped order since January 1 last year from Outgoing Orders and compares its cases and dollars with the database. Live checks production, then staging. Test checks staging only.',
+  },
+  {
+    icon: Filter,
+    kicker: 'Check',
+    title: 'Flag what looks wrong',
+    detail: 'Orders that differ from Monday, lines with no product, a product on two records, MOS over 24 with recent orders, and brands down 70% against last year.',
+  },
+  {
+    icon: Sparkles,
+    kicker: 'AI',
+    title: 'Group and explain the new flags',
+    detail: 'The AI groups flags that share a cause, ranks them by dollars and writes the likely cause and a fix. New flags are emailed.',
+  },
+]
+
 function stepState(index: number, progress: FlowProgress | null) {
   if (!progress) return 'idle' as const
   if (progress.waiting && index === progress.current) return 'ready' as const
@@ -443,7 +473,7 @@ function stepState(index: number, progress: FlowProgress | null) {
 }
 
 interface Props {
-  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'ar' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop' | 'posync' | 'orderhealth'
+  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'ar' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop' | 'posync' | 'orderhealth' | 'numberscheck'
   progress?: FlowProgress | null
   execution?: Execution | null
   mailMode?: 'log' | 'ses' | null
@@ -485,6 +515,8 @@ export function FlowView({
           ? poSyncSteps
           : variant === 'orderhealth'
           ? orderHealthSteps
+          : variant === 'numberscheck'
+          ? numbersCheckSteps
           : variant === 'received'
           ? receivedSteps
           : variant === 'pickup'
@@ -515,6 +547,8 @@ export function FlowView({
                 ? poSyncNodeDetail(selected, execution ?? null)
                 : variant === 'orderhealth'
                 ? orderHealthNodeDetail(selected, execution ?? null)
+                : variant === 'numberscheck'
+                ? numbersCheckNodeDetail(selected, execution ?? null)
                 : variant === 'received'
                 ? poReceivedNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
                 : variant === 'pickup'
@@ -751,7 +785,27 @@ function NodeInspector({
   )
 }
 
-function FieldList({ fields }: { fields: Array<{ label: string; value: string; html?: boolean; table?: { headers: string[]; rows: string[][]; widths?: string[] } }> }) {
+function RowButton({ action }: { action: FlowRowAction }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
+  if (state === 'done') return <span className="text-helm-400">{action.done}</span>
+  return (
+    <button
+      type="button"
+      disabled={state === 'busy'}
+      onClick={() => {
+        setState('busy')
+        markNumbersCheckExpected(action.key, action.expected)
+          .then(() => setState('done'))
+          .catch(() => setState('failed'))
+      }}
+      className="rounded-lg border border-helm-100 px-2 py-0.5 font-semibold text-helm-600 hover:bg-canvas disabled:opacity-50"
+    >
+      {state === 'failed' ? 'Try again' : action.label}
+    </button>
+  )
+}
+
+function FieldList({ fields }: { fields: FlowField[] }) {
   return (
     <dl className="space-y-3">
       {fields.map((field, index) => (
@@ -780,11 +834,15 @@ function FieldList({ fields }: { fields: Array<{ label: string; value: string; h
                   <tbody>
                     {field.table.rows.map((row, rowIndex) => (
                       <tr key={rowIndex} className="odd:bg-canvas/50">
-                        {row.map((cell, cellIndex) => (
-                          <td key={cellIndex} className="break-words px-2 py-1 align-top text-helm-700">
-                            {cell}
-                          </td>
-                        ))}
+                        {row.map((cell, cellIndex) => {
+                          const action = field.table?.actions?.[rowIndex]
+                          const last = cellIndex === row.length - 1
+                          return (
+                            <td key={cellIndex} className="break-words px-2 py-1 align-top text-helm-700">
+                              {action && last ? <RowButton action={action} /> : cell}
+                            </td>
+                          )
+                        })}
                       </tr>
                     ))}
                   </tbody>
