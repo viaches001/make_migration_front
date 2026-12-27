@@ -70,16 +70,37 @@ export interface PoSyncChange {
   group?: string | null
 }
 
+/** One line the Order lines check moved, marked deleted, or flagged for a person. */
+export interface OrderHealthEntry {
+  database?: string
+  lineId?: number | null
+  mondayId?: string
+  product?: string
+  cases?: number
+  amount?: number
+  orderFrom?: number | null
+  orderFromName?: string
+  orderTo?: number | null
+  orderToName?: string
+  action: 'move' | 'remove' | 'flag' | string
+  why?: string
+}
+
 export interface PoSyncRun {
+  /** "order-health" for the Order lines check, which shares this field with PO sync. */
+  kind?: string
   mode?: 'test' | 'production'
   event?: string
   wholeBoard?: boolean
   boardOrders?: number | null
   items?: PoSyncItem[]
-  checked?: Record<string, number>
+  checked?: Record<string, number | Record<string, number>>
   changeCount?: number
   changes?: PoSyncChange[]
   problems?: string[]
+  checkOnly?: boolean
+  flagCount?: number
+  flags?: OrderHealthEntry[]
 }
 
 export interface InvoiceRecord {

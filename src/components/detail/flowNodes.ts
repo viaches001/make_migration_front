@@ -1,5 +1,5 @@
 import { friendlyText } from '@/lib/format'
-import type { Execution, OrderSnapshot } from '@/types/automation'
+import type { Execution, OrderHealthEntry, OrderSnapshot } from '@/types/automation'
 
 export interface FlowProgress {
   current: number
@@ -579,6 +579,80 @@ export function poSyncNodeDetail(index: number, execution: Execution | null): Fl
   const chosen = steps[index] ?? { settings: [], input: status, output: status, notice: null }
   if (execution?.status === 'error' && index === poSyncFlowOutcome(execution).current) {
     chosen.notice = { tone: 'error', text: friendlyText(execution.summary || 'The sync stopped.') }
+  } else if (execution?.status === 'warning' && index === 2) {
+    chosen.notice = { tone: 'warning', text: friendlyText(execution.summary || '') }
+  }
+  return chosen
+}
+
+/** Order lines check: 0 schedule, 1 check the databases, 2 fix and flag. */
+export function orderHealthFlowOutcome(execution: Pick<Execution, 'status' | 'summary' | 'sync'>): FlowProgress {
+  if (execution.status === 'running' || execution.status === 'pending') return { current: 1 }
+  if (execution.status === 'error') return { current: execution.sync ? 2 : 1, stopped: true }
+  return { current: 3 }
+}
+
+const HEALTH_ACTIONS: Record<string, string> = { move: 'Moved', remove: 'Marked deleted', flag: 'To review' }
+
+function healthOrder(entry: OrderHealthEntry) {
+  const from = entry.orderFromName || (entry.orderFrom != null ? `#${entry.orderFrom}` : '—')
+  if (entry.orderTo == null) return from
+  return `${from} → ${entry.orderToName || `#${entry.orderTo}`}`
+}
+
+function healthRows(entries: OrderHealthEntry[]) {
+  return entries.map((entry) => [
+    entry.database || '',
+    HEALTH_ACTIONS[entry.action] || entry.action,
+    healthOrder(entry),
+    entry.product || '—',
+    entry.cases ? String(entry.cases) : '—',
+    friendlyText(entry.why || ''),
+  ])
+}
+
+export function orderHealthNodeDetail(index: number, execution: Execution | null): FlowNodeDetail {
+  const run = execution?.sync
+  const finished = execution?.status === 'success' || execution?.status === 'warning'
+  const status = [{ label: 'Status', value: friendlyText(execution?.summary || 'Working.') }]
+  const trigger = !execution ? EMPTY : execution.order?.source === 'schedule' ? 'Daily check' : 'Run'
+  const checked = Object.entries(run?.checked ?? {}).map(([name, counts]) => {
+    const c = (typeof counts === 'object' ? counts : {}) as Record<string, number>
+    return [name, String(c.strayLines ?? 0), String(c.copies ?? 0), String(c.ordersWithoutLines ?? 0)]
+  })
+  const changes = (run?.changes ?? []) as unknown as OrderHealthEntry[]
+  const flags = run?.flags ?? []
+  const headers = ['Database', 'Change', 'Order', 'Product', 'Cases', 'Why']
+  const moreChanges = (run?.changeCount ?? 0) > changes.length ? ` (first ${changes.length} of ${run?.changeCount})` : ''
+  const moreFlags = (run?.flagCount ?? 0) > flags.length ? ` (first ${flags.length} of ${run?.flagCount})` : ''
+  const steps: FlowNodeDetail[] = [
+    { settings: [], input: status, output: [{ label: 'Started by', value: trigger }], notice: null },
+    {
+      settings: [],
+      input: status,
+      output: checked.length
+        ? [tableField('Found', ['Database', 'Lines without a live order', 'Lines sharing a subitem', 'Orders without lines'], checked)]
+        : [{ label: 'Found', value: execution ? '—' : EMPTY }],
+      notice: null,
+    },
+    {
+      settings: [],
+      input: status,
+      output: [
+        changes.length
+          ? tableField(`${run?.checkOnly ? 'Would change' : 'Changed'}${moreChanges}`, headers, healthRows(changes))
+          : { label: 'Changed', value: finished ? 'Nothing needed a fix' : EMPTY },
+        flags.length
+          ? tableField(`To review${moreFlags}`, headers, healthRows(flags))
+          : { label: 'To review', value: finished ? 'Nothing' : EMPTY },
+        ...((run?.problems ?? []).length ? [{ label: 'Not checked', value: (run?.problems ?? []).join('; ') }] : []),
+      ],
+      notice: null,
+    },
+  ]
+  const chosen = steps[index] ?? { settings: [], input: status, output: status, notice: null }
+  if (execution?.status === 'error' && index === orderHealthFlowOutcome(execution).current) {
+    chosen.notice = { tone: 'error', text: friendlyText(execution.summary || 'The check stopped.') }
   } else if (execution?.status === 'warning' && index === 2) {
     chosen.notice = { tone: 'warning', text: friendlyText(execution.summary || '') }
   }

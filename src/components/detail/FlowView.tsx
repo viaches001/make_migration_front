@@ -4,7 +4,7 @@ import { ArrowRight, Check, Database, Sparkles, FileDown, FilePlus2, Filter, Mai
 import type { EmailRecipients, Execution } from '@/types/automation'
 import { RecipientsEditor } from '@/components/detail/RecipientsEditor'
 import { cn, friendlyText } from '@/lib/format'
-import { arNodeDetail, inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, pickupNodeDetail, poReceivedNodeDetail, poSyncNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
+import { arNodeDetail, inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, pickupNodeDetail, orderHealthNodeDetail, poReceivedNodeDetail, poSyncNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowProgress } from '@/components/detail/flowNodes'
 
 export type { FlowProgress }
 
@@ -410,6 +410,28 @@ const poSyncSteps: Step[] = [
   },
 ]
 
+// Order lines check: finds order lines the reports miss or count twice, and fixes them.
+const orderHealthSteps: Step[] = [
+  {
+    icon: Webhook,
+    kicker: 'Trigger',
+    title: 'Every day',
+    detail: 'Runs at 7:30 AM ET, and when you press Run.',
+  },
+  {
+    icon: Search,
+    kicker: 'Check',
+    title: 'Find lost and doubled lines',
+    detail: 'Lines whose order is gone or deleted, two lines for one Monday subitem, and orders with no lines. Monday says which order each line belongs to now.',
+  },
+  {
+    icon: Database,
+    kicker: 'Fix',
+    title: 'Fix the lines, flag the rest',
+    detail: 'Moves a lost line to its re-created order, and marks deleted a line gone from Monday or an exact copy. Live fixes production, then staging. Test fixes staging only.',
+  },
+]
+
 function stepState(index: number, progress: FlowProgress | null) {
   if (!progress) return 'idle' as const
   if (progress.waiting && index === progress.current) return 'ready' as const
@@ -421,7 +443,7 @@ function stepState(index: number, progress: FlowProgress | null) {
 }
 
 interface Props {
-  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'ar' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop' | 'posync'
+  variant?: 'brand' | 'received' | 'pickup' | 'invoice' | 'ar' | 'inbound' | 'inbox' | 'inventory' | 'warehouse' | 'pop' | 'posync' | 'orderhealth'
   progress?: FlowProgress | null
   execution?: Execution | null
   mailMode?: 'log' | 'ses' | null
@@ -461,6 +483,8 @@ export function FlowView({
           ? popSteps
           : variant === 'posync'
           ? poSyncSteps
+          : variant === 'orderhealth'
+          ? orderHealthSteps
           : variant === 'received'
           ? receivedSteps
           : variant === 'pickup'
@@ -489,6 +513,8 @@ export function FlowView({
                 ? popNodeDetail(selected, execution ?? null)
                 : variant === 'posync'
                 ? poSyncNodeDetail(selected, execution ?? null)
+                : variant === 'orderhealth'
+                ? orderHealthNodeDetail(selected, execution ?? null)
                 : variant === 'received'
                 ? poReceivedNodeDetail(selected, execution ?? null, mailMode, boardName, boardId)
                 : variant === 'pickup'
@@ -521,6 +547,8 @@ export function FlowView({
               ? 'POP and packaging inventory steps'
               : variant === 'posync'
               ? 'PO sync steps'
+              : variant === 'orderhealth'
+              ? 'Order lines check steps'
               : variant === 'received'
               ? 'PO received steps'
               : variant === 'pickup'

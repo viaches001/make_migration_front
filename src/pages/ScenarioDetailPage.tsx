@@ -22,7 +22,7 @@ import { belongsToMode } from '@/lib/runMode'
 import { CompareView } from '@/components/detail/CompareView'
 import { DetailTabs, type DetailTab } from '@/components/detail/DetailTabs'
 import { FlowView } from '@/components/detail/FlowView'
-import { arFlowOutcome, flowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome, poSyncFlowOutcome } from '@/components/detail/flowNodes'
+import { arFlowOutcome, flowOutcome, orderHealthFlowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome, poSyncFlowOutcome } from '@/components/detail/flowNodes'
 import { QuickBooksConnection } from '@/components/detail/QuickBooksConnection'
 import { HistoryTable } from '@/components/detail/HistoryTable'
 import { IncompleteTable } from '@/components/detail/IncompleteTable'
@@ -252,6 +252,7 @@ export function ScenarioDetailPage() {
   const inboxScenario = id === 'sc-new-order-from-email'
   const brandScenario = id === 'sc-brand-approval-email'
   const poSyncScenario = id === 'sc-po-sync'
+  const orderHealthScenario = id === 'sc-order-health'
   // Outgoing order emails wait for this Client Status on the Outgoing Orders board.
   const outgoingStatus = brandScenario
     ? 'Brand Approval'
@@ -273,6 +274,8 @@ export function ScenarioDetailPage() {
     ? inventoryFlowOutcome
     : poSyncScenario
     ? poSyncFlowOutcome
+    : orderHealthScenario
+    ? orderHealthFlowOutcome
     : receivedScenario
       ? poReceivedFlowOutcome
       : pickupScenario
@@ -544,7 +547,7 @@ export function ScenarioDetailPage() {
                   title={
                   invoiceScenario
                     ? 'Runs here make real QuickBooks invoices and update Monday.'
-                    : poSyncScenario
+                    : poSyncScenario || orderHealthScenario
                       ? 'Runs here update the Helmsman production database, then staging.'
                       : 'Runs here email real clients and update Monday.'
                 }
@@ -692,6 +695,8 @@ export function ScenarioDetailPage() {
                     ? 'pop'
                     : poSyncScenario
                     ? 'posync'
+                    : orderHealthScenario
+                    ? 'orderhealth'
                     : receivedScenario
                     ? 'received'
                     : pickupScenario
