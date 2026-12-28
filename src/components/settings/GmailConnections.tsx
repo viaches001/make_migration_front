@@ -22,7 +22,7 @@ export function GmailConnections() {
   }
 
   async function disconnect(mailbox: string) {
-    if (!window.confirm(`Disconnect ${mailbox}? Automations set to send from it go by Amazon SES until it is connected again.`)) return
+    if (!window.confirm(`Disconnect ${mailbox}? Its automations go back to Amazon SES until it is connected again.`)) return
     setBusy(mailbox)
     try {
       setStatus(await disconnectGmail(mailbox))

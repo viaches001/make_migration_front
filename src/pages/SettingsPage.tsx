@@ -13,7 +13,7 @@ export function SettingsPage() {
       <div>
         <h1 className="font-display text-xl font-semibold tracking-tight text-helm-700 sm:text-2xl">Settings</h1>
         <p className="mt-0.5 text-sm text-helm-400">
-          Accounts the automations can use. Choose one on an automation’s Send email or QuickBooks step.
+          Accounts the automations use. Once orders@ and accounting@ are connected, their automations send through Gmail on their own.
         </p>
       </div>
 

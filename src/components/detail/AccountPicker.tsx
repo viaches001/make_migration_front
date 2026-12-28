@@ -59,7 +59,7 @@ export function AccountPicker({ kind, accounts, onSave }: Props) {
       </label>
       <p className="mt-0.5 text-xs text-helm-300">
         {kind === 'gmail'
-          ? 'The email is sent from this mailbox and shows in its Sent folder. With none, it goes by Amazon SES from the usual address.'
+          ? 'Usual mailbox: the automation’s own address (orders@, or accounting@ for A/R). It sends through Gmail once that mailbox is connected in Settings, else by Amazon SES. Pick another only to override.'
           : 'The QuickBooks company the invoices are made in. Invoices stop until one is chosen.'}
       </p>
       {options == null && !error ? (
@@ -72,7 +72,7 @@ export function AccountPicker({ kind, accounts, onSave }: Props) {
           onChange={(event) => void choose(event.target.value)}
           className="mt-2 w-full rounded-lg border border-helm-100 bg-white px-3 py-1.5 text-sm text-helm-700 outline-none focus:border-helm-400"
         >
-          <option value="">{kind === 'gmail' ? 'None: Amazon SES' : 'Choose an account'}</option>
+          <option value="">{kind === 'gmail' ? 'Usual mailbox' : 'Choose an account'}</option>
           {missing && <option value={chosen}>{chosen} (not connected)</option>}
           {(options ?? []).map((item) => (
             <option key={item.value} value={item.value}>
@@ -81,7 +81,7 @@ export function AccountPicker({ kind, accounts, onSave }: Props) {
           ))}
         </select>
       )}
-      {options && options.length === 0 && (
+      {kind === 'quickbooks' && options && options.length === 0 && (
         <p className="mt-1 text-xs text-amber-700">No {label.toLowerCase()} is connected yet.</p>
       )}
       {missing && (
