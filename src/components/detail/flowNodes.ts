@@ -682,6 +682,8 @@ const NUMBER_KINDS: Record<string, string> = {
   'split-product': 'Product on two records',
   'high-mos': 'MOS too high',
   'brand-drop': 'Brand down 70%+',
+  'app-mos': 'App MOS or cases differ',
+  'app-sales': 'App sales YTD differs',
 }
 
 function wholeDollars(value?: number) {
@@ -714,6 +716,11 @@ export function numbersCheckNodeDetail(index: number, execution: Execution | nul
       .filter((m) => Math.abs(m.mondayAmount - m.databaseAmount) > 1 || Math.abs(m.mondayCases - m.databaseCases) > 0.1)
       .map((m) => [name, m.month, `${m.databaseCases} cs, ${wholeDollars(m.databaseAmount)}`, `${m.mondayCases} cs, ${wholeDollars(m.mondayAmount)}`]),
   )
+  const appRows = Object.entries(run?.checked ?? {}).map(([name, counts]) => {
+    const app = ((typeof counts === 'object' ? counts : {}) as Record<string, unknown>).app as Record<string, number> | null | undefined
+    return [name, app ? `${app.skus} SKUs and ${app.brands} sales totals read from the app's server` : 'Not compared']
+  })
+  const appNotes = run?.appNotes ?? []
   const flags = (run?.flags ?? []) as unknown as NumbersCheckFlag[]
   const expected = run?.expected ?? []
   const review = (run?.review ?? []) as NumbersCheckGroup[]
@@ -744,6 +751,8 @@ export function numbersCheckNodeDetail(index: number, execution: Execution | nul
         ...(ytd.length
           ? [months.length ? tableField('Months that differ', ['Database', 'Month', 'In the database', 'On Monday'], months) : { label: 'Months that differ', value: 'None' }]
           : []),
+        ...(appRows.length ? [tableField('Compared with the app', ['Database', 'App'], appRows)] : []),
+        ...(appNotes.length ? [{ label: 'App comparison', value: appNotes.join('; ') }] : []),
       ],
       notice: null,
     },

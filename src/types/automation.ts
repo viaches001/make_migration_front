@@ -107,6 +107,7 @@ export interface PoSyncRun {
   expected?: NumbersCheckFlag[]
   review?: NumbersCheckGroup[]
   reviewProblem?: string | null
+  appNotes?: string[]
 }
 
 /** Numbers check: one thing that looks wrong in the app's numbers. */
