@@ -46,6 +46,19 @@ export function AppShell() {
             >
               Home
             </NavLink>
+            <NavLink
+              to="/settings"
+              className={({ isActive }) =>
+                [
+                  'rounded-lg px-3 py-1.5 text-sm font-medium transition',
+                  isActive
+                    ? 'bg-helm-50 text-helm-600'
+                    : 'text-helm-400 hover:bg-helm-50 hover:text-helm-600',
+                ].join(' ')
+              }
+            >
+              Settings
+            </NavLink>
           </nav>
 
           <div className="flex items-center gap-2">

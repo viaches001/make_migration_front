@@ -8,6 +8,12 @@ export interface EmailRecipients {
   extra: string[]
 }
 
+/** Accounts connected in Settings that this automation's steps use ("" = none chosen). */
+export interface ScenarioAccounts {
+  gmail: string
+  quickbooks: string
+}
+
 export interface Scenario {
   id: string
   name: string
@@ -19,6 +25,9 @@ export interface Scenario {
   boardId?: string
   boardName?: string
   recipients?: EmailRecipients
+  accounts?: ScenarioAccounts
+  /** Numbers check: who always gets its email (not editable). */
+  alwaysTo?: string[]
   lastRunAt: string | null
   successRate: number
   operationsUsed: number
@@ -167,8 +176,22 @@ export interface QuickBooksStatus {
   configured: boolean
   connected: boolean
   companyName: string
+  realmId?: string
   connectedAt: string | null
   environment: string
+}
+
+export interface GmailMailbox {
+  email: string
+  connected: boolean
+  connectedAt: string | null
+  /** When Google stopped accepting the sign-in (removed in the Google account, or expired). */
+  lostAt: string | null
+}
+
+export interface GmailStatus {
+  configured: boolean
+  mailboxes: GmailMailbox[]
 }
 
 export interface OrderLine {

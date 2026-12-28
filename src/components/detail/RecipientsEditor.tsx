@@ -41,6 +41,54 @@ export function RecipientsEditor({ recipients, onSave }: Props) {
   )
 }
 
+/** Who else gets a live email, besides the fixed `alwaysTo` addresses. Saves on each change. */
+export function ExtraRecipientsEditor({
+  recipients,
+  alwaysTo,
+  onSave,
+}: Props & { alwaysTo: string[] }) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function save(extra: string[]) {
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave({ ...recipients, extra })
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not save the addresses')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      {alwaysTo.length > 0 && (
+        <div>
+          <p className="text-[11px] font-semibold text-helm-400">Always sent to</p>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {alwaysTo.map((email) => (
+              <li key={email} className="rounded-full bg-helm-50 px-3 py-1 text-sm text-helm-500">
+                {email}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <EmailList
+        label="Also send to"
+        hint="These addresses get the same email."
+        emails={recipients.extra.filter((email) => !alwaysTo.includes(email))}
+        disabled={saving}
+        minimum={0}
+        onChange={(emails) => void save(emails)}
+      />
+      {error && <p className="text-sm text-red-600">{error}</p>}
+    </div>
+  )
+}
+
 function EmailList({
   label,
   hint,

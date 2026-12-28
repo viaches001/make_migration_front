@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowRight, Check, Database, Sparkles, FileDown, FilePlus2, Filter, Mail, MailSearch, Receipt, Search, Square, Webhook, X } from 'lucide-react'
-import type { EmailRecipients, Execution } from '@/types/automation'
-import { RecipientsEditor } from '@/components/detail/RecipientsEditor'
+import type { EmailRecipients, Execution, ScenarioAccounts } from '@/types/automation'
+import { AccountPicker } from '@/components/detail/AccountPicker'
+import { ExtraRecipientsEditor, RecipientsEditor } from '@/components/detail/RecipientsEditor'
 import { cn, friendlyText } from '@/lib/format'
 import { useState } from 'react'
 import { arNodeDetail, inboundNodeDetail, inboxNodeDetail, inventoryNodeDetail, invoiceNodeDetail, nodeDetail, numbersCheckNodeDetail, pickupNodeDetail, orderHealthNodeDetail, poReceivedNodeDetail, poSyncNodeDetail, popNodeDetail, warehouseNodeDetail, type FlowField, type FlowProgress, type FlowRowAction } from '@/components/detail/flowNodes'
@@ -458,7 +459,13 @@ const numbersCheckSteps: Step[] = [
     icon: Sparkles,
     kicker: 'AI',
     title: 'Group and explain the new flags',
-    detail: 'The AI groups flags that share a cause, ranks them by dollars and writes the likely cause and a fix. New flags are emailed.',
+    detail: 'The AI groups flags that share a cause, ranks them by dollars and writes the likely cause and a fix.',
+  },
+  {
+    icon: Mail,
+    kicker: 'Email',
+    title: 'Email the new flags',
+    detail: 'One email, split into production and staging, to viacheslav and anyone added here.',
   },
 ]
 
@@ -483,6 +490,11 @@ interface Props {
   onSelect: (index: number | null) => void
   recipients?: EmailRecipients
   onSaveRecipients?: (next: EmailRecipients) => Promise<void>
+  /** Accounts chosen on the Send email and QuickBooks steps, from those connected in Settings. */
+  accounts?: ScenarioAccounts
+  onSaveAccount?: (kind: 'gmail' | 'quickbooks', value: string) => Promise<void>
+  /** Who always gets the email, shown next to the added addresses (Numbers check). */
+  alwaysTo?: string[]
   /** The page's mode. The practice list only matters, and only shows, in practice. */
   mode?: 'test' | 'production'
   /** Shown under the steps, for example the sample file to compare with the result. */
@@ -500,6 +512,9 @@ export function FlowView({
   onSelect,
   recipients,
   onSaveRecipients,
+  accounts,
+  onSaveAccount,
+  alwaysTo,
   mode = 'production',
   preview,
 }: Props) {
@@ -568,6 +583,12 @@ export function FlowView({
           live,
         )
   const selectedTitle = selected == null ? '' : activeSteps[selected]?.title
+  const selectedKicker = selected == null ? '' : activeSteps[selected]?.kicker
+  const accountKind = selectedKicker === 'Send' ? 'gmail' : selectedKicker === 'QuickBooks' ? 'quickbooks' : null
+  const picker =
+    accountKind && accounts && onSaveAccount ? (
+      <AccountPicker kind={accountKind} accounts={accounts} onSave={onSaveAccount} />
+    ) : undefined
 
   return (
     <div className="flex min-h-[440px] flex-col gap-3 xl:flex-row">
@@ -701,8 +722,11 @@ export function FlowView({
       blurb={selected == null ? '' : activeSteps[selected]?.detail || ''}
       detail={detail}
       onClose={() => onSelect(null)}
-      recipients={mode === 'test' ? recipients : undefined}
+      recipients={recipients}
+      practiceMode={mode === 'test'}
+      alwaysTo={alwaysTo}
       onSaveRecipients={onSaveRecipients}
+      picker={picker}
     />
     </div>
   )
@@ -724,6 +748,8 @@ function NodeInspector({
   detail,
   onClose,
   recipients,
+  practiceMode,
+  alwaysTo,
   onSaveRecipients,
   picker,
 }: {
@@ -732,6 +758,8 @@ function NodeInspector({
   detail: ReturnType<typeof nodeDetail> | null
   onClose: () => void
   recipients?: EmailRecipients
+  practiceMode: boolean
+  alwaysTo?: string[]
   onSaveRecipients?: (next: EmailRecipients) => Promise<void>
   picker?: ReactNode
 }) {
@@ -772,9 +800,14 @@ function NodeInspector({
               </div>
             )}
             {picker && <div className="mb-4 border-b border-helm-50 pb-4">{picker}</div>}
-            {detail.editRecipients && recipients && onSaveRecipients && (
+            {detail.editRecipients && practiceMode && recipients && onSaveRecipients && (
               <div className="mb-4 border-b border-helm-50 pb-4">
                 <RecipientsEditor recipients={recipients} onSave={onSaveRecipients} />
+              </div>
+            )}
+            {detail.editExtra && recipients && onSaveRecipients && (
+              <div className="mb-4 border-b border-helm-50 pb-4">
+                <ExtraRecipientsEditor recipients={recipients} alwaysTo={alwaysTo ?? []} onSave={onSaveRecipients} />
               </div>
             )}
             <FieldList fields={detail.output} />

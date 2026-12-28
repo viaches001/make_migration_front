@@ -1,4 +1,11 @@
-import type { EmailRecipients, Execution, QuickBooksStatus, Scenario, ScenarioStatus } from '@/types/automation'
+import type {
+  EmailRecipients,
+  Execution,
+  GmailStatus,
+  QuickBooksStatus,
+  Scenario,
+  ScenarioStatus,
+} from '@/types/automation'
 
 const apiBase = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
@@ -82,6 +89,27 @@ export function quickBooksConnectUrl(returnTo: string) {
 
 export function disconnectQuickBooks() {
   return request<QuickBooksStatus>('/api/quickbooks/disconnect', { method: 'POST' })
+}
+
+export function saveAccount(id: string, kind: 'gmail' | 'quickbooks', value: string) {
+  return request<{ scenario: Scenario }>(`/api/scenarios/${id}/accounts`, {
+    method: 'PUT',
+    body: JSON.stringify({ kind, value }),
+  })
+}
+
+export function fetchGmailStatus() {
+  return request<GmailStatus>('/api/gmail/status')
+}
+
+/** Google's sign-in page for one mailbox; afterwards Google sends the person back to `returnTo`. */
+export function gmailConnectUrl(mailbox: string, returnTo: string) {
+  const params = new URLSearchParams({ mailbox, returnTo })
+  return `${apiBase}/api/gmail/connect?${params.toString()}`
+}
+
+export function disconnectGmail(mailbox: string) {
+  return request<GmailStatus>(`/api/gmail/disconnect?mailbox=${encodeURIComponent(mailbox)}`, { method: 'POST' })
 }
 
 /** An email's inline signature picture (cid:NAME), served by the API so a sent email can be shown. */

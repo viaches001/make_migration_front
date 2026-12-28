@@ -36,6 +36,8 @@ export interface FlowNodeDetail {
   about?: FlowField[]
   /** Show the practice and extra recipient lists, which can be edited. */
   editRecipients?: boolean
+  /** Show the live "Also send to" list, which can be edited (Numbers check email). */
+  editExtra?: boolean
   settings: FlowField[]
   input: FlowField[]
   output: FlowField[]
@@ -667,11 +669,11 @@ export function orderHealthNodeDetail(index: number, execution: Execution | null
   return chosen
 }
 
-/** Numbers check: 0 schedule, 1 recount from Monday, 2 checks, 3 AI review. */
+/** Numbers check: 0 schedule, 1 recount from Monday, 2 checks, 3 AI review, 4 email. */
 export function numbersCheckFlowOutcome(execution: Pick<Execution, 'status' | 'summary' | 'sync'>): FlowProgress {
   if (execution.status === 'running' || execution.status === 'pending') return { current: 1 }
   if (execution.status === 'error') return { current: 1, stopped: true }
-  return { current: 4 }
+  return { current: 5 }
 }
 
 const NUMBER_KINDS: Record<string, string> = {
@@ -774,6 +776,18 @@ export function numbersCheckNodeDetail(index: number, execution: Execution | nul
       output: review.length
         ? [tableField('AI review, biggest first', ['Group', '$', 'Flags', 'Likely cause', 'Fix'], review.map((g) => [g.title, wholeDollars(g.amount), String(g.keys.length), g.cause, g.fix]))]
         : [{ label: 'AI review', value: run?.reviewProblem ? `Didn't run: ${run.reviewProblem}` : finished ? (flags.length ? 'No new flags to review' : 'Nothing to review') : EMPTY }],
+      notice: null,
+    },
+    {
+      editExtra: true,
+      settings: [],
+      input: status,
+      output: [
+        {
+          label: 'What is sent',
+          value: 'After a live run with new flags (or a failed run), one email with a section for the production database and one for staging. Flags already sent stay quiet. Practice runs send nothing.',
+        },
+      ],
       notice: null,
     },
   ]

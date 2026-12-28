@@ -13,6 +13,7 @@ import {
   ignoreExecution,
   retryExecution,
   runScenario,
+  saveAccount,
   saveRecipients,
   setScenarioStatus,
   type RunMode,
@@ -23,7 +24,6 @@ import { CompareView } from '@/components/detail/CompareView'
 import { DetailTabs, type DetailTab } from '@/components/detail/DetailTabs'
 import { FlowView } from '@/components/detail/FlowView'
 import { arFlowOutcome, flowOutcome, numbersCheckFlowOutcome, orderHealthFlowOutcome, inboundFlowOutcome, inboxFlowOutcome, inventoryFlowOutcome, invoiceFlowOutcome, pickupFlowOutcome, poReceivedFlowOutcome, poSyncFlowOutcome } from '@/components/detail/flowNodes'
-import { QuickBooksConnection } from '@/components/detail/QuickBooksConnection'
 import { HistoryTable } from '@/components/detail/HistoryTable'
 import { IncompleteTable } from '@/components/detail/IncompleteTable'
 import { AiErrorPanel } from '@/components/panels/AiErrorPanel'
@@ -569,11 +569,6 @@ export function ScenarioDetailPage() {
                 </p>
               </>
             )}
-            {invoiceScenario && (
-              <div className="mt-2">
-                <QuickBooksConnection />
-              </div>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -689,6 +684,12 @@ export function ScenarioDetailPage() {
             recipients={scenario.recipients}
             onSaveRecipients={async (next) => {
               const body = await saveRecipients(scenario.id, next)
+              setScenario(body.scenario)
+            }}
+            accounts={scenario.accounts ?? { gmail: '', quickbooks: '' }}
+            alwaysTo={scenario.alwaysTo}
+            onSaveAccount={async (kind, value) => {
+              const body = await saveAccount(scenario.id, kind, value)
               setScenario(body.scenario)
             }}
             variant={
