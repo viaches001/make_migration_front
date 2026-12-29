@@ -179,6 +179,12 @@ export interface QuickBooksStatus {
   realmId?: string
   connectedAt: string | null
   environment: string
+  /** Where the Intuit app keys come from: entered in Settings, set on the server, or none. */
+  keysFrom?: 'settings' | 'server' | ''
+  /** The last 4 characters of the Client ID. The secret is never sent to the browser. */
+  clientIdEnd?: string
+  /** The redirect URI to add to the Intuit app. */
+  redirectUri?: string
 }
 
 export interface GmailMailbox {

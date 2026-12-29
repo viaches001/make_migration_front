@@ -87,6 +87,14 @@ export function quickBooksConnectUrl(returnTo: string) {
   return `${apiBase}/api/quickbooks/connect?returnTo=${encodeURIComponent(returnTo)}`
 }
 
+export function saveQuickBooksKeys(keys: { clientId: string; clientSecret: string; environment: string }) {
+  return request<QuickBooksStatus>('/api/quickbooks/keys', { method: 'PUT', body: JSON.stringify(keys) })
+}
+
+export function clearQuickBooksKeys() {
+  return request<QuickBooksStatus>('/api/quickbooks/keys', { method: 'DELETE' })
+}
+
 export function disconnectQuickBooks() {
   return request<QuickBooksStatus>('/api/quickbooks/disconnect', { method: 'POST' })
 }
